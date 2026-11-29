@@ -53,6 +53,8 @@ PRIMARY_SOURCE_PREFIXES = {
     "https://docs.pytorch.org/docs/stable/",
     "https://cmake.org/cmake/help/latest/module/FindCUDAToolkit.html",
     "https://docs.nvidia.com/cuda/cuda-programming-guide/",
+    "https://docs.nvidia.com/cuda/archive/12.8.2/cuda-c-programming-guide/",
+    "https://github.com/NVIDIA/apex/blob/master/apex/optimizers/fused_adam.py",
     "https://docs.pytest.org/",
     "https://docs.python.org/3/library/unittest.html",
     # MXMACA 官方开发者文档：mcThrust/mcCUB 兼容声明与 waveSize 描述
@@ -290,6 +292,7 @@ def test_mvp_rule_pack_has_exact_documented_inventory() -> None:
     }
     by_id = {rule.id: rule for rule in catalog.rules}
     assert all(by_id[rule_id].compatible_alternatives for rule_id in curated_ids)
+    assert all(by_id[rule_id].version == 2 for rule_id in curated_ids)
 
 
 @pytest.mark.parametrize("rule_id", RULE_CASES)

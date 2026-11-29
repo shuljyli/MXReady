@@ -6,7 +6,7 @@
 
 ```yaml
 schema_version: "1.0"
-ruleset_version: "2"
+ruleset_version: "5"
 rule_files:
   - core.yml
 ```
@@ -49,6 +49,10 @@ rule_files:
 | `message` | 解释检测到的代码事实，不下无证据的确定性结论 |
 | `recommendation` | 明确要求复核、迁移或真机验证的下一步 |
 | `references` | 至少一个公开 HTTPS 一手资料链接 |
+| `compatible_alternatives` | 可选的迁移候选数组，缺省为空。每项包含非空的 `operator`、`summary`、`applies_when`、`caveat`，可附公开 HTTPS 一手资料 `reference` |
+
+推荐内容随扫描发现写入报告。填写目标构建、输入和调用条件，说明如何对拍功能、数值及测量性能。
+替换算子时核对调用语义，涉及后端可用性时明确需要验证的 PyTorch 或 SDK 版本。
 
 严重级别建议：
 

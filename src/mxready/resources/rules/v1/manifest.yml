@@ -1,4 +1,4 @@
 schema_version: "1.0"
-ruleset_version: "4"
+ruleset_version: "5"
 rule_files:
   - core.yml

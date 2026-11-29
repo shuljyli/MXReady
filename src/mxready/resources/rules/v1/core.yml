@@ -107,7 +107,7 @@
       url: https://docs.pytorch.org/docs/stable/cpp_extension.html
 
 - id: MXR-DEPENDENCY-001
-  version: 1
+  version: 2
   title: 检测 flash-attn 依赖
   category: dependency
   severity: warning
@@ -122,19 +122,19 @@
       url: https://docs.pytorch.org/docs/stable/cpp_extension.html
   compatible_alternatives:
     - operator: torch.nn.functional.scaled_dot_product_attention
-      summary: PyTorch 原生注意力算子，在 NVIDIA CUDA 与沐曦 MXMACA PyTorch 环境下均提供统一 Python 接口，由后端调度可用实现。
-      applies_when: 常规因果/非因果注意力计算且不依赖 flash-attn 特有变长打包或自定义 ALiBi/滑动窗口扩展参数时。
-      caveat: 不同后端（Flash/MemEfficient/Math）可用性与数值精度取决于 PyTorch 与驱动版本，迁移后需实测数值与显存占用。
+      summary: 标准注意力可以先尝试 PyTorch SDPA，由当前 PyTorch 构建按输入和设备选择可用实现。
+      applies_when: 目标 PyTorch 构建支持项目所需的设备、数据类型及输入形状，且项目无需 flash-attn 专用的变长打包、ALiBi 或滑动窗口接口。
+      caveat: 核对 Q/K/V 布局、缩放和掩码语义，推理时显式设置 dropout_p=0。分别在 CUDA 与目标 mcPyTorch 上确认实际后端，并对拍输出、所需梯度及峰值显存。
       reference:
         title: PyTorch scaled_dot_product_attention
         url: https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html
-    - operator: PyTorch 显式注意力参考实现（matmul + softmax）
-      summary: 使用标准张量矩阵乘、掩码与 softmax 组合实现，不依赖第三方原生 CUDA 扩展，可在 CUDA 与 MXMACA 间一致运行。
-      applies_when: 作为缺少融合内核时的回退路径或用于小规模输入与数值对拍基线。
-      caveat: 显存与吞吐显著高于融合注意力实现，仅建议用于回退路径或最小一致性校验。
+    - operator: PyTorch 显式注意力参考实现（缩放、掩码与 softmax）
+      summary: 用矩阵乘、缩放、掩码、softmax 和对 V 的加权求和实现标准注意力。
+      applies_when: 目标 PyTorch 构建支持所用张量运算，且输入规模适合小样本数值对拍或未融合回退。
+      caveat: 显式保存注意力矩阵通常比融合实现更占显存，吞吐需实测。对拍时检查全掩码行、累加精度及训练时的 dropout。
       reference:
-        title: PyTorch Testing
-        url: https://docs.pytorch.org/docs/stable/testing.html
+        title: PyTorch SDPA 参考实现
+        url: https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html
 
 - id: MXR-CMAKE-001
   version: 1
@@ -244,7 +244,7 @@
       url: https://gitee.com/metax-maca/cu-bridge
 
 - id: MXR-DEPENDENCY-002
-  version: 1
+  version: 2
   title: 检测 bitsandbytes 依赖
   category: dependency
   severity: warning
@@ -258,16 +258,16 @@
     - title: MetaX-MACA cu-bridge
       url: https://gitee.com/metax-maca/cu-bridge
   compatible_alternatives:
-    - operator: PyTorch 原生半精度路径（torch.bfloat16 / torch.float16）或通用量化回退
-      summary: 在缺少目标平台 bitsandbytes 预编译内核时，通过 PyTorch 原生半精度张量或标准量化接口保持跨 CUDA/MXMACA 可运行性。
-      applies_when: 模型支持以 FP16/BF16 加载或可通过配置关闭 4bit/8bit bitsandbytes 线性层。
-      caveat: 显存需求会高于低比特量化，且不同平台半精度累加行为需结合业务精度阈值实测验证。
+    - operator: PyTorch 半精度模型路径（torch.bfloat16 / torch.float16）
+      summary: 缺少可用的 bitsandbytes 内核时，可尝试关闭低比特模块并加载普通 FP16 或 BF16 权重。
+      applies_when: 有可加载的普通模型权重，目标构建支持所选精度，且部署或训练允许增加显存预算。
+      caveat: 专用量化权重和优化器状态需要单独迁移。对拍任务精度并实测峰值显存，训练需额外检查收敛。
       reference:
         title: PyTorch Automatic Mixed Precision
         url: https://docs.pytorch.org/docs/stable/amp.html
 
 - id: MXR-DEPENDENCY-003
-  version: 1
+  version: 2
   title: 检测 xformers 依赖
   category: dependency
   severity: warning
@@ -282,15 +282,15 @@
       url: https://docs.pytorch.org/docs/stable/cpp_extension.html
   compatible_alternatives:
     - operator: torch.nn.functional.scaled_dot_product_attention
-      summary: 替代 xformers.ops.memory_efficient_attention 的 PyTorch 原生跨平台接口，可在 CUDA 与 MXMACA PyTorch 中统一调用。
-      applies_when: 项目主要使用 xformers 的注意力计算且掩码格式可映射到 attn_mask 或 is_causal。
-      caveat: 自定义 bias 布局、dropout 生成器或 SwiGLU 等扩展算子无直接一对一替代时仍需保留条件分支并在目标设备验证。
+      summary: 对 xformers.ops.memory_efficient_attention 的标准调用，可尝试迁移到 PyTorch SDPA。
+      applies_when: 目标 PyTorch 构建支持输入形状和精度，且张量布局、掩码或因果关系能映射到 SDPA。
+      caveat: 核对序列轴和头轴、输出布局、注意力 bias 及 dropout。项目依赖的 SwiGLU 等其他算子需单独处理，并在目标设备验证实际后端、输出及所需梯度。
       reference:
         title: PyTorch scaled_dot_product_attention
         url: https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html
 
 - id: MXR-DEPENDENCY-004
-  version: 1
+  version: 2
   title: 检测 TensorRT 依赖或导入
   category: dependency
   severity: blocker
@@ -307,10 +307,10 @@
     - title: MetaX-MACA cu-bridge
       url: https://gitee.com/metax-maca/cu-bridge
   compatible_alternatives:
-    - operator: PyTorch 原生推理路径（torch.inference_mode / torch.compile）
-      summary: 以 PyTorch 原生 eager 或编译推理路径隔离 TensorRT 引擎依赖，便于在 NVIDIA CUDA 与沐曦推理栈间切换。
-      applies_when: 模型已有标准 PyTorch 前向定义，且推理部署允许绕开 TensorRT 序列化计划文件。
-      caveat: 不同平台 torch.compile 后端支持度和延迟特征存在差异，须在目标 GPU 上重新验证吞吐与精度。
+    - operator: PyTorch eager 推理（model.eval() 和 torch.inference_mode()）
+      summary: 用模型原始权重和 PyTorch 前向建立推理回退。目标构建支持所需编译后端时，可再评估 torch.compile。
+      applies_when: 有可运行的 PyTorch 模型定义及权重，且部署允许更换 TensorRT 引擎与插件路径。
+      caveat: 逐项对拍插件语义、预处理和后处理、动态形状及精度，分别测量冷启动和稳态延迟。
       reference:
         title: PyTorch Compiler
         url: https://docs.pytorch.org/docs/stable/torch.compiler.html
@@ -346,7 +346,7 @@
       url: https://gitee.com/metax-maca/cu-bridge
 
 - id: MXR-INTRINSIC-001
-  version: 1
+  version: 2
   title: 检测 CUDA warp 同步内建函数
   category: intrinsic
   severity: warning
@@ -363,16 +363,16 @@
       url: https://gitee.com/metax-maca/mxmaca-performance-tuning-guide
   compatible_alternatives:
     - operator: 共享内存（__shared__）+ __syncthreads() 通用归约
-      summary: 使用线程块共享内存与显式同步替代 warp 级洗牌/投票内建函数，消除 32 线程束宽度与掩码耦合。
-      applies_when: 内核需要同时兼容 NVIDIA CUDA（warp=32）与 MXMACA（wave=64）且允许以块内规约替代跨线程直接寄存器交换。
-      caveat: 共享内存占用与同步开销高于寄存器洗牌，需结合块尺寸和寄存器压力实测性能与结果。
+      summary: 对可在同一线程块内表达的归约，用共享内存和块级同步实现跨线程取值。
+      applies_when: 可以保持原有的归约分组，且整个线程块按一致的控制流参加块级同步。
+      caveat: 保留每组原有参与范围和输出位置，验证边界线程、共享内存用量和同步开销。
       reference:
         title: CUDA Programming Guide
         url: https://docs.nvidia.com/cuda/cuda-programming-guide/
-    - operator: CUB / Thrust 块级原语（cub::BlockReduce / thrust::reduce）
-      summary: 借助模板化块级/设备级原语，由 CUDA CUB 与 MXMACA mcCUB 在编译期分别按硬件宽度展开。
-      applies_when: 代码实现归约、前缀和或排序等标准模式，且目标环境已启用 mcCUB/mcThrust 映射。
-      caveat: 模板参数中的线程数、对齐和头文件版本需与目标工具链匹配并在真机验证编译与数值。
+    - operator: 线程块归约 cub::BlockReduce，或单独调用 thrust::reduce
+      summary: 按调用层级选归约原语，线程块内使用 CUB，独立的设备数据归约可评估 Thrust。
+      applies_when: 算法允许相应的归约粒度，且目标版本提供所用 mcCUB 或 mcThrust 接口。
+      caveat: 核对执行策略、块尺寸和临时存储，并在目标工具链验证编译、边界输入及数值误差。
       reference:
         title: MXMACA AI training manual
         url: https://developer.metax-tech.com/api/client/document/preview/587/C500_AITrainningMaunal_CN.html
@@ -512,7 +512,7 @@
       url: https://gitee.com/metax-maca/cu-bridge
 
 - id: MXR-COMM-002
-  version: 1
+  version: 2
   title: 检测 torch.distributed NCCL 通信后端
   category: communication
   severity: warning
@@ -528,16 +528,16 @@
     - title: MetaX-MACA cu-bridge
       url: https://gitee.com/metax-maca/cu-bridge
   compatible_alternatives:
-    - operator: 可配置分布式后端（按环境注入 backend，支持 nccl / gloo 回退）
-      summary: 避免在代码内硬编码 "nccl" 字面量，改由环境变量或配置传入后端名，由各平台 PyTorch 通信层调度对应集合通信实现。
-      applies_when: 多卡训练或推理仅依赖 torch.distributed 标准集合通信原语（all_reduce / broadcast / all_gather）。
-      caveat: 不同通信后端在张量类型、P2P 与超时环境变量上的行为可能不同，需在目标多卡拓扑下实测验证。
+    - operator: 按设备配置 torch.distributed 后端
+      summary: GPU 路径使用目标 PyTorch 构建注册且经过验证的通信后端，CPU 路径可按需配置 Gloo。
+      applies_when: 项目通过标准集合通信原语工作，且部署能按平台选择初始化配置。
+      caveat: 沐曦环境应核对当前软件栈的通信后端名称和 MCCL 接入方式。先在目标多卡拓扑验证所需操作、张量设备、数据类型和超时。
       reference:
         title: PyTorch Distributed
         url: https://docs.pytorch.org/docs/stable/distributed.html
 
 - id: MXR-DEPENDENCY-005
-  version: 1
+  version: 2
   title: 检测 apex 依赖或导入
   category: dependency
   severity: warning
@@ -557,22 +557,29 @@
       url: https://gitee.com/metax-maca/cu-bridge
   compatible_alternatives:
     - operator: torch.amp.autocast 与 torch.amp.GradScaler
-      summary: 使用 PyTorch 内置自动混合精度替代 apex.amp，在 CUDA 与 MXMACA PyTorch 上使用一致的训练与缩放接口。
-      applies_when: 项目仅依赖 apex 的自动混合精度（O1/O2 语义）及梯度缩放功能。
-      caveat: apex.amp 的部分旧参数语义与 torch.amp 不完全一致，替换后需比对损失收敛与溢出行为。
+      summary: 用 PyTorch autocast 配置自动混合精度，在需要损失缩放时配合 GradScaler。
+      applies_when: 目标构建支持对应设备和精度，且训练步骤允许按实际精度、缩放及主权重策略调整。
+      caveat: 逐项核对 Apex O1/O2 的主权重、缩放和状态恢复行为，并比较溢出、收敛及断点续训。
       reference:
         title: PyTorch Automatic Mixed Precision
         url: https://docs.pytorch.org/docs/stable/amp.html
-    - operator: torch.nn.LayerNorm / torch.nn.RMSNorm 与 torch.optim.AdamW
-      summary: 以 PyTorch 原生归一化与优化器算子替代 apex.normalization 及 FusedAdam 等原生扩展算子。
-      applies_when: 可接受使用 PyTorch 内置实现替代 apex 自定义 CUDA 融合内核时。
-      caveat: 状态字典键名或融合更新步的吞吐可能与 apex 实现不同，需校验权重加载兼容性与性能。
+    - operator: torch.nn.LayerNorm / torch.nn.RMSNorm
+      summary: 按当前模型使用的归一化公式选择 PyTorch 内置层。
+      applies_when: 目标构建提供对应归一化层，且能匹配归一化轴、epsilon 和仿射参数。
+      caveat: 校验权重加载、前向输出和训练梯度，并评估失去融合后的开销。
       reference:
         title: PyTorch torch.nn
         url: https://docs.pytorch.org/docs/stable/nn.html
+    - operator: torch.optim.AdamW / torch.optim.Adam
+      summary: 按 Apex FusedAdam 的 adam_w_mode 区分 AdamW 与 Adam。
+      applies_when: 内置优化器可以满足权重衰减、主权重精度和训练状态管理要求。
+      caveat: 核对学习率、权重衰减和优化器状态，验证训练首步及断点恢复。
+      reference:
+        title: NVIDIA Apex FusedAdam
+        url: https://github.com/NVIDIA/apex/blob/master/apex/optimizers/fused_adam.py
 
 - id: MXR-LIBRARY-001
-  version: 1
+  version: 2
   title: 识别 cuBLAS / cuDNN / cuFFT / cuSPARSE / cuSOLVER 头文件
   category: library
   severity: warning
@@ -588,10 +595,10 @@
     - title: MXMACA performance tuning guide
       url: https://gitee.com/metax-maca/mxmaca-performance-tuning-guide
   compatible_alternatives:
-    - operator: PyTorch ATen / torch.linalg / torch.fft 通用算子
-      summary: 在 Python 或 C++ 扩展层调用 ATen / PyTorch 标准线性代数与傅里叶算子，由后端统一分派至 cuBLAS/cuFFT 或 mcBLAS/mcFFT。
-      applies_when: 算子逻辑以矩阵乘、卷积、FFT 或求解器为主，且无需精细控制底层数学库私有句柄或工作区策略时。
-      caveat: 包装为 ATen 调用可能改变内存布局或中间张量分配策略，须验证边界形状与数值误差。
+    - operator: PyTorch 张量算子（matmul、conv2d、torch.fft 或 torch.linalg）
+      summary: 在 PyTorch 或 ATen 层调用与原调用语义对应的张量算子，以目标构建实际分派的实现为准。
+      applies_when: 项目可以通过张量接口表达矩阵乘、卷积、FFT 或求解，且无需控制底层资源句柄或工作区。
+      caveat: 检查布局、数据类型、中间张量和流语义，并验证边界形状及数值误差。
       reference:
         title: PyTorch C++/CUDA extensions
         url: https://docs.pytorch.org/docs/stable/cpp_extension.html
@@ -658,7 +665,7 @@
       url: https://gitee.com/metax-maca/cu-bridge
 
 - id: MXR-PTX-001
-  version: 1
+  version: 2
   title: 检测内联 PTX 汇编
   category: ptx
   severity: blocker
@@ -677,13 +684,13 @@
     - operator: 标准 CUDA/C++ 数学内建函数与条件编译分支
       summary: 将内联 PTX 替换为可移植的 CUDA/C++ 设备内建函数或常规 C++ 算术；确需保留 PTX 优化时通过架构宏隔离通用回退分支。
       applies_when: PTX 指令用于常见原子操作、位运算、字节序转换或数学近似，且存在标准设备函数或可移植 C++ 实现。
-      caveat: 特殊底层指令（如异步拷贝或特定矩阵指令）可能存在吞吐差异，迁移后需同时完成功能对拍与性能基准测试。
+      caveat: 核对原子操作的作用域和内存顺序、位运算的宽度以及数学近似的舍入方式。异步拷贝和矩阵指令需单独验证同步、结果及吞吐。
       reference:
         title: NVIDIA Inline PTX Assembly
         url: https://docs.nvidia.com/cuda/inline-ptx-assembly/index.html
 
 - id: MXR-WARP-001
-  version: 1
+  version: 2
   title: 检测硬编码 32 线程束假设
   category: warp
   severity: blocker
@@ -696,22 +703,22 @@
     - type: regex
       expression: '(?m)^(?!\s*(?://|/\*|\*))[^\n]*\b(?:WARP_SIZE|warp_size|WARPSIZE)\s*=\s*32\b'
   message: 代码按 32 线程一组计算 lane 或定义线程束宽度常量；MXMACA 的线程束（wave）宽度为 64，这类算术可能编译通过但结果错位。
-  recommendation: 请复核 lane 计算与掩码宽度，改用运行时查询的线程束宽度，并在沐曦环境用最小用例比对结果。
+  recommendation: 请复核块内线程索引、线程束宽度与掩码类型，并在目标工具链用最小用例比对结果。
   references:
     - title: MXMACA runtime API guide
       url: https://developer.metax-tech.com/api/client/document/preview/567/C500_RuntimeAPIProgrammingGuide_CN.html
   compatible_alternatives:
-    - operator: 运行时 warpSize 常量与动态 lane 计算（threadIdx.x % warpSize）
-      summary: 用 CUDA/MXMACA 均提供的内建变量 warpSize 替代写死的 32 或 31，使同一份源码在 32 宽度 CUDA 与 64 宽度 MXMACA 上按实际硬件宽度运行。
-      applies_when: 内核需要手写 CUDA/C++ 线程束内索引、掩码或子块切分逻辑时。
-      caveat: 若线程块大小、共享内存数组维度或位掩码类型（如 32 位 unsigned 与 64 位 uint64_t）隐含 32 限制，也需同步扩展并实测。
+    - operator: 线性化块内线程索引后计算 lane
+      summary: 多维线程块先计算 threadIdx.x + blockDim.x * (threadIdx.y + blockDim.y * threadIdx.z)，再对实际线程束宽度取余。一维线程块可直接使用 threadIdx.x。
+      applies_when: 逻辑确实按硬件线程束分组。CUDA 设备代码可用 warpSize，MXMACA 路径应确认目标 SDK 或兼容层提供的宽度接口。
+      caveat: 若算法故意按 32 线程分组，应保留该逻辑粒度并验证跨组行为。同步检查掩码与位移位宽、部分线程束和共享内存布局。
       reference:
-        title: MXMACA runtime API guide
-        url: https://developer.metax-tech.com/api/client/document/preview/567/C500_RuntimeAPIProgrammingGuide_CN.html
+        title: NVIDIA CUDA C++ Programming Guide — Thread Hierarchy
+        url: https://docs.nvidia.com/cuda/archive/12.8.2/cuda-c-programming-guide/index.html#thread-hierarchy
     - operator: PyTorch ATen 归约/扫描算子（torch.sum / torch.cumsum 等）
-      summary: 当手写内核仅用于常见规约或前缀扫描时，直接复用 PyTorch 原生张量算子即可自动适配不同设备的线程束宽度。
-      applies_when: 归约逻辑无需与复杂自定义前后处理融合为单个核函数。
-      caveat: 拆分为多个 PyTorch 算子可能增加全局显存读写，需在目标设备确认精度与耗时。
+      summary: 用目标 PyTorch 构建支持的张量归约或前缀扫描表达标准计算。
+      applies_when: 归约轴、分组和累加精度可用张量接口表达，且允许独立调度该计算。
+      caveat: 拆分后可能增加显存读写。用部分分组、边界尺寸和相同累加精度对拍，并测量耗时。
       reference:
         title: PyTorch Tensor Operations
         url: https://docs.pytorch.org/docs/stable/torch.html

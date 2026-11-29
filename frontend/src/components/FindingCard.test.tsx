@@ -77,7 +77,13 @@ it("expands individual evidence and links the exact commit", async () => {
   expect(screen.getByRole("link", { name: /setup.py:28-28/ })).toHaveAttribute("href", `https://github.com/example/project/blob/${blockedReportFixture.repository.commit}/setup.py#L28`);
 });
 
-it("renders compatible operator alternatives with safe reference links", () => {
+it.each([
+  "javascript:alert(1)",
+  "http://example.com/docs",
+  "https://example.com:443/docs",
+  "https:///example.com/docs",
+  "https://example.com/invalid path",
+])("renders safe alternative references and falls back for %s", (invalidUrl) => {
   render(<FindingCard finding={{
     ...finding,
     compatible_alternatives: [
@@ -93,7 +99,7 @@ it("renders compatible operator alternatives with safe reference links", () => {
         summary: "测试不安全链接回退。",
         applies_when: "测试",
         caveat: "不可执行",
-        reference: { title: "Bad Ref", url: "javascript:alert(1)" },
+        reference: { title: "Bad Ref", url: invalidUrl },
       },
     ],
   }} />);
