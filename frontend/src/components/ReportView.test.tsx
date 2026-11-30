@@ -6,6 +6,22 @@ import { blockedReportFixture } from "../test/fixtures";
 import { getReport } from "../api/client";
 import { ReportView } from "./ReportView";
 
+it("finds a report finding by its suggested operator name", async () => {
+  const [first, second] = blockedReportFixture.findings;
+  const report = { ...blockedReportFixture, findings: [{
+    ...first,
+    compatible_alternatives: [{
+      operator: "torch.nn.functional.scaled_dot_product_attention",
+      summary: "标准注意力候选", applies_when: "核对布局", caveat: "须实测", reference: null,
+    }],
+  }, second] };
+  render(<ReportView report={report} onReset={vi.fn()} />);
+
+  await userEvent.type(screen.getByLabelText("搜索发现"), "SCALED_DOT_PRODUCT_ATTENTION");
+  expect(screen.getByText(first.title)).toBeInTheDocument();
+  expect(screen.queryByText(second.title)).not.toBeInTheDocument();
+});
+
 vi.mock("../api/client", async (importOriginal) => ({
   ...await importOriginal<typeof import("../api/client")>(), getReport: vi.fn(),
 }));

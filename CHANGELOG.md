@@ -7,7 +7,10 @@
 
 ### Added
 
-- 内置规则集升级为 v5。10 条规则通过 `compatible_alternatives` 提供迁移候选、适用条件、
+- 内置规则集升级为 v6。FlashAttention 的依赖声明保留原有警告。静态解析能定位的
+  常规调用、变长与打包调用、缓存调用和需复核的参数，分别给出带源码位置的提示。
+  Web 报告和规则库支持按候选算子名称搜索。
+- 10 条规则通过 `compatible_alternatives` 提供迁移候选、适用条件、
   验证要点和参考资料，覆盖注意力、混合精度、分布式通信及 CUDA 内核等场景。
   JSON、Markdown、HTML、SARIF、MCP 和 Web 提供详细建议，TUI 显示候选名称。
   新版仍可读取旧报告。使用 `--fail-on new-blockers` 时，须用新版及相同分析配置重扫可信基线提交。

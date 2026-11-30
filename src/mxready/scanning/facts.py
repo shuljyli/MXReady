@@ -11,11 +11,14 @@ from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from mxready.scanning.flash_attention import flash_attention_calls
 from mxready.scanning.indexer import FileIndex, IndexedFile
 from mxready.scanning.path_context import is_demoted
 
 _DEPENDENCY_NAME = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 _KNOWN_FLAGS = {
+    "calls_flash_attention_review",
+    "calls_flash_attention_standard",
     "imports_apex",
     "imports_tensorrt",
     "invokes_nvcc_directly",
@@ -293,6 +296,12 @@ class _PythonFactVisitor(ast.NodeVisitor):
         self.lines = indexed_file.text.splitlines()
         self.collector = collector
         self.aliases: dict[str, str] = {}
+
+    def visit_Module(self, node: ast.Module) -> None:
+        if "flash_attn" in self.indexed_file.text:
+            for fact, line in flash_attention_calls(node):
+                self.collector.set_flag(fact, self._location(line))
+        self.generic_visit(node)
 
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:

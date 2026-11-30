@@ -107,7 +107,7 @@
       url: https://docs.pytorch.org/docs/stable/cpp_extension.html
 
 - id: MXR-DEPENDENCY-001
-  version: 2
+  version: 3
   title: 检测 flash-attn 依赖
   category: dependency
   severity: warning
@@ -115,16 +115,34 @@
   patterns:
     - type: dependency
       name: flash-attn
-  message: 项目声明了 flash-attn，其原生扩展、架构参数与版本组合需要在目标平台单独验证。
-  recommendation: 请复核 flash-attn 版本和构建选项，先验证最小导入与算子，再运行项目级测试。
+  message: 项目声明了 flash-attn 依赖。该声明只提供包级信息。
+  recommendation: 请复核依赖用途，优先查看报告中指向 Python 调用点的 FlashAttention 提示。调用无法从源码确认时，沿模型配置和封装查找实际入口，再验证导入与算子。
   references:
-    - title: PyTorch C++/CUDA extensions
-      url: https://docs.pytorch.org/docs/stable/cpp_extension.html
+    - title: FlashAttention
+      url: https://github.com/Dao-AILab/flash-attention
+
+- id: MXR-ATTENTION-001
+  version: 1
+  title: 检测到 FlashAttention 常规调用
+  category: attention
+  severity: info
+  file_globs: ["**/*.py"]
+  patterns:
+    - type: fact
+      name: calls_flash_attention_standard
+      equals: true
+  message: 源码调用了 flash_attn_func。调用点可见的参数符合常规接口，输入形状、运行路径和设备支持仍需确认。
+  recommendation: 请复核 Q/K/V 的轴顺序、因果掩码、缩放、dropout 和头数组合，再用目标 PyTorch 对拍 SDPA 的输出与所需梯度。
+  references:
+    - title: FlashAttention 调用接口
+      url: https://github.com/Dao-AILab/flash-attention/blob/main/flash_attn/flash_attn_interface.py
+    - title: PyTorch scaled_dot_product_attention
+      url: https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html
   compatible_alternatives:
     - operator: torch.nn.functional.scaled_dot_product_attention
       summary: 标准注意力可以先尝试 PyTorch SDPA，由当前 PyTorch 构建按输入和设备选择可用实现。
-      applies_when: 目标 PyTorch 构建支持项目所需的设备、数据类型及输入形状，且项目无需 flash-attn 专用的变长打包、ALiBi 或滑动窗口接口。
-      caveat: 核对 Q/K/V 布局、缩放和掩码语义，推理时显式设置 dropout_p=0。分别在 CUDA 与目标 mcPyTorch 上确认实际后端，并对拍输出、所需梯度及峰值显存。
+      applies_when: 目标 PyTorch 构建支持所需设备、数据类型、输入形状和头数组合，且双方的张量布局与掩码语义可以对齐。
+      caveat: 对齐序列轴和头轴。若 Q/K 序列长度不同，显式核对因果掩码的对齐方向。推理时设置 dropout_p=0，实测实际后端、输出、所需梯度和峰值显存。
       reference:
         title: PyTorch scaled_dot_product_attention
         url: https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html
@@ -135,6 +153,22 @@
       reference:
         title: PyTorch SDPA 参考实现
         url: https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html
+
+- id: MXR-ATTENTION-002
+  version: 1
+  title: FlashAttention 调用需复核专用语义
+  category: attention
+  severity: info
+  file_globs: ["**/*.py"]
+  patterns:
+    - type: fact
+      name: calls_flash_attention_review
+      equals: true
+  message: 调用使用了打包、变长、KV 缓存接口，或含有需要单独确认的参数。
+  recommendation: 请按实际入口复核。变长调用核对 cu_seqlens、序列边界和掩码，打包调用核对 Q/K/V 布局，缓存调用核对更新及索引语义。有参数展开时先查明实参，再验证窗口、ALiBi、返回值或确定性等使用条件。
+  references:
+    - title: FlashAttention 调用接口
+      url: https://github.com/Dao-AILab/flash-attention/blob/main/flash_attn/flash_attn_interface.py
 
 - id: MXR-CMAKE-001
   version: 1

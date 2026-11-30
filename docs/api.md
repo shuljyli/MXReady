@@ -64,7 +64,7 @@ curl -s http://127.0.0.1:8000/api/rules | python -m json.tool
 
 响应结构：
 
-- `version`：规则集版本（如 `"5"`）；
+- `version`：规则集版本（如 `"6"`）；
 - `extra_version`：扩展规则集版本，没有扩展时为 null；完整合并规则摘要记录在报告的 `ruleset_digest`；
 - `rules[]`：每条规则包含 `id` / `version` / `title` / `category` / `severity`（blocker / warning / info）/ `file_globs` / `patterns` / `message` / `recommendation` / `references` / `compatible_alternatives` / `updated` / `confidence`。
 

@@ -6,7 +6,7 @@
 
 ```yaml
 schema_version: "1.0"
-ruleset_version: "5"
+ruleset_version: "6"
 rule_files:
   - core.yml
 ```
@@ -115,6 +115,8 @@ rule_files:
 
 当前布尔事实包括：
 
+- `calls_flash_attention_standard`
+- `calls_flash_attention_review`
 - `imports_apex`
 - `imports_tensorrt`
 - `invokes_nvcc_directly`

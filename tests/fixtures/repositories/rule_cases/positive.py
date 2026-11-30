@@ -2,6 +2,7 @@ import os
 import subprocess
 
 import apex
+import flash_attn
 import pytest
 import tensorrt
 import torch
@@ -24,6 +25,11 @@ jit_extension = load(name="jit_demo", sources=["kernel.cpp"])
 dist.init_process_group(backend="nccl", init_method="env://")
 
 scaler = torch.cuda.amp.GradScaler()
+
+
+def attention_calls(q, k, v, cu_q, cu_k, max_q, max_k):
+    flash_attn.flash_attn_func(q, k, v)
+    flash_attn.flash_attn_varlen_func(q, k, v, cu_q, cu_k, max_q, max_k)
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires cuda")
