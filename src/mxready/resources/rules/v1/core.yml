@@ -116,22 +116,26 @@
     - type: dependency
       name: flash-attn
   message: 项目声明了 flash-attn，其原生扩展、架构参数与版本组合需要在目标平台单独验证。
-  recommendation: 请复核 flash-attn 版本和构建选项，先验证最小导入与算子，再运行项目级测试。
+  recommendation: 请先核对 flash-attn 的实际调用路径，再在目标 PyTorch/MXMACA 版本上复测相同输入、形状和数据类型的输出。
   references:
     - title: PyTorch C++/CUDA extensions
       url: https://docs.pytorch.org/docs/stable/cpp_extension.html
   compatible_alternatives:
     - operator: torch.nn.functional.scaled_dot_product_attention
-      summary: PyTorch 原生注意力算子，在 NVIDIA CUDA 与沐曦 MXMACA PyTorch 环境下均提供统一 Python 接口，由后端调度可用实现。
-      applies_when: 常规因果/非因果注意力计算且不依赖 flash-attn 特有变长打包或自定义 ALiBi/滑动窗口扩展参数时。
-      caveat: 不同后端（Flash/MemEfficient/Math）可用性与数值精度取决于 PyTorch 与驱动版本，迁移后需实测数值与显存占用。
+      summary: 标准缩放点积注意力的 PyTorch 候选实现；发现依赖不等于已验证兼容。
+      applies_when: >-
+        使用常规稠密等长 Q/K/V；张量布局和掩码语义已对齐，
+        并能用 attn_mask 或 is_causal 表达原调用的注意力行为
+      caveat: >-
+        使用 cu_seqlens 的变长打包、滑动窗口或 ALiBi 时不能直接替换，须单独适配并复测。
+        推理时显式传入 dropout_p=0.0。目标设备能否运行指定形状和数据类型、误差和显存占用均需实测。
       reference:
         title: PyTorch scaled_dot_product_attention
         url: https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html
     - operator: PyTorch 显式注意力参考实现（matmul + softmax）
-      summary: 使用标准张量矩阵乘、掩码与 softmax 组合实现，不依赖第三方原生 CUDA 扩展，可在 CUDA 与 MXMACA 间一致运行。
-      applies_when: 作为缺少融合内核时的回退路径或用于小规模输入与数值对拍基线。
-      caveat: 显存与吞吐显著高于融合注意力实现，仅建议用于回退路径或最小一致性校验。
+      summary: 用标准矩阵乘、掩码与 softmax 构造小规模参考实现，不依赖 flash-attn 扩展
+      applies_when: 作为能容纳完整注意力矩阵的小规模数值对照，或经过验证后的回退路径
+      caveat: 显式构造完整注意力矩阵通常增加显存占用，吞吐可能低于融合内核；不能据此宣称跨卡输出一致。
       reference:
         title: PyTorch Testing
         url: https://docs.pytorch.org/docs/stable/testing.html

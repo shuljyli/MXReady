@@ -56,6 +56,18 @@ rule_files:
 - `warning`：存在平台假设或依赖风险，需要人工复核；
 - `info`：识别项目形态或迁移入口，不代表错误。
 
+## 候选替代算子的验证边界
+
+`compatible_alternatives` 是静态迁移提示，不证明调用路径、后端可用性、数值一致性或性能。
+例如检测到 `flash-attn` 依赖时，标准等长注意力可以评估 PyTorch SDPA，但需先对齐 Q/K/V
+布局和掩码语义；`cu_seqlens` 变长打包、滑动窗口和 ALiBi 不能直接替换。推理还应显式将
+`dropout_p` 设为 `0.0`。
+
+先用固定的小输入和参考实现核对掩码、输出形状与数值，再用相同输入在原设备与目标设备运行。
+记录 PyTorch/MXMACA 版本、形状、数据类型和容差；训练路径还要分别验证梯度。
+参考：[PyTorch SDPA](https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html)
+和 [FlashAttention 调用说明](https://github.com/Dao-AILab/flash-attention#how-to-use-flashattention)。
+
 ## 三种模式
 
 ### `regex`

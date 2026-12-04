@@ -109,6 +109,62 @@ def test_cli_returns_zero_for_a_clean_local_project(tmp_path: Path) -> None:
     assert exit_code == 0
 
 
+@pytest.mark.parametrize(
+    ("dependency", "expects_candidate"), [("flash-attn==2.7.4", True), ("torch", False)]
+)
+def test_cli_flash_attention_candidate_is_not_hardware_verification(
+    tmp_path: Path, dependency: str, expects_candidate: bool
+) -> None:
+    repository = tmp_path / "attention-project"
+    repository.mkdir()
+    (repository / "requirements.txt").write_text(dependency + "\n", encoding="utf-8")
+    output = tmp_path / "reports"
+
+    assert (
+        main(
+            [
+                str(repository),
+                "--repo-url",
+                "https://github.com/example/attention-project",
+                "--commit",
+                "a" * 40,
+                "--output",
+                str(output),
+            ]
+        )
+        == 0
+    )
+
+    payload = json.loads(next(output.glob("*.json")).read_text(encoding="utf-8"))
+    assert payload["verification_status"] == "not-run"
+    findings = [item for item in payload["findings"] if item["rule_id"] == "MXR-DEPENDENCY-001"]
+    assert bool(findings) is expects_candidate
+    if not expects_candidate:
+        return
+
+    assert findings[0]["severity"] == "warning"
+    candidate = next(
+        item
+        for item in findings[0]["compatible_alternatives"]
+        if item["operator"] == "torch.nn.functional.scaled_dot_product_attention"
+    )
+    assert "候选" in candidate["summary"]
+    assert "掩码语义" in candidate["applies_when"]
+    assert "cu_seqlens" in candidate["caveat"]
+    assert "不能直接替换" in candidate["caveat"]
+    assert "dropout_p=0.0" in candidate["caveat"]
+    markdown = next(output.glob("*.md")).read_text(encoding="utf-8")
+    assert r"cu\_seqlens" in markdown
+    assert "不能直接替换" in markdown
+    sarif = json.loads(next(output.glob("*.sarif")).read_text(encoding="utf-8"))
+    rule = next(
+        item
+        for item in sarif["runs"][0]["tool"]["driver"]["rules"]
+        if item["id"] == "MXR-DEPENDENCY-001"
+    )
+    assert candidate in rule["properties"]["compatibleAlternatives"]
+
+
 def test_cli_rejects_missing_directories_without_traceback(
     tmp_path: Path,
     capsys,
