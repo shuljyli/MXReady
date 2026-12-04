@@ -116,7 +116,7 @@
     - type: dependency
       name: flash-attn
   message: 项目声明了 flash-attn，其原生扩展、架构参数与版本组合需要在目标平台单独验证。
-  recommendation: 请先核对 flash-attn 的实际调用路径，再在目标 PyTorch/MXMACA 版本上复测相同输入、形状和数据类型的输出。
+  recommendation: 请先复核 flash-attn 的实际调用路径，再在目标 PyTorch/MXMACA 版本上复测相同输入、形状和数据类型的输出。
   references:
     - title: PyTorch C++/CUDA extensions
       url: https://docs.pytorch.org/docs/stable/cpp_extension.html
