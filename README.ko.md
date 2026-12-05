@@ -1,7 +1,7 @@
 # MXReady
 
 [![CI](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml/badge.svg)](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.0.2-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 
@@ -19,7 +19,7 @@ MXReady는 코드를 한 번 읽어 봅니다(읽기만 하고, 실행하지 않
 
 - GitHub, Gitee의 공개 HTTPS 저장소를 받으며, 브랜치·태그 또는 40자리 커밋을 지정할 수 있습니다;
 - Python, C/C++, CUDA, CMake, Shell, TOML, YAML 등의 텍스트 파일을 스캔합니다;
-- **35개 규칙**(`MXR-*`)이 내장되어 있으며, 각 결과에는 파일, 행 번호, 매칭된 코드, 제안, 권위 있는 참고 자료가 함께 들어 있습니다;
+- **37개 규칙**(`MXR-*`)이 내장되어 있으며, 각 결과에는 파일, 행 번호, 매칭된 코드, 제안, 권위 있는 참고 자료가 함께 들어 있습니다;
 - 테스트, 예제, 문서에서 나온 매칭은 힌트로만 취급합니다: 보고서에는 여전히 기록되지만 전체 프로젝트가 차단 판정을 받지는 않습니다;
 - JSON, Markdown, SVG 배지, 인쇄 가능한 HTML 보고서(브라우저 인쇄로 PDF 변환), 그리고 표준 라이브러리에만 의존하는 원격 검증 번들을 출력합니다;
 - 정적 결론과 실기 검증 결론을 분리해서 표시하며, 섞지 않습니다;
@@ -79,7 +79,7 @@ Python 코드는 `src/`에 통합되어 있습니다; 기본 규칙과 검증 sc
 | 기능 | 상태 | 검증 방법 |
 | --- | --- | --- |
 | 공개 저장소 정적 스캔 (GitHub / Gitee, 브랜치·태그 또는 40자리 커밋 지정 가능) | 사용 가능 | 엔드투엔드 테스트 + 예제 보고서 |
-| 35개 `MXR-*` 검사 규칙 | 사용 가능 | 각 규칙에 양례와 유사한 반례 픽스처 포함 |
+| 37개 `MXR-*` 검사 규칙 | 사용 가능 | 각 규칙에 양례와 유사한 반례 픽스처 포함 |
 | 보고서 출력: JSON / Markdown / HTML / SVG 배지 | 사용 가능 | 계약 테스트 + `generate_contracts.py --check` |
 | 마이그레이션 진행 대시보드(저장소 간 집계, 차단 항목 추이) | 사용 가능 | 백엔드 집계 테스트 + Vitest |
 | 원격 검증 번들과 표준 라이브러리 runner | 사용 가능 | 설치 패키지 회귀 + 보안 경계 테스트 |
@@ -113,11 +113,11 @@ CI는 Python 3.11 / 3.12 / 3.13 × Windows / Linux / macOS를 커버하며, Pyth
 
 | 플랫폼 | 설치 패키지 | 압축을 완전히 푼 뒤, 패키지 디렉터리에서 실행 |
 | --- | --- | --- |
-| Windows 10/11 | `mxready-1.0.2-windows.zip` | PowerShell: `.\install.ps1`, 그다음 `.\start.ps1` |
-| Linux | `mxready-1.0.2-linux.zip` | `bash install.sh`, 그다음 `bash start.sh` |
-| macOS (Apple Silicon / Intel) | `mxready-1.0.2-macos.zip` | `bash install.sh`, 그다음 `bash start.sh` |
+| Windows 10/11 | `mxready-1.1.0-windows.zip` | PowerShell: `.\install.ps1`, 그다음 `.\start.ps1` |
+| Linux | `mxready-1.1.0-linux.zip` | `bash install.sh`, 그다음 `bash start.sh` |
+| macOS (Apple Silicon / Intel) | `mxready-1.1.0-macos.zip` | `bash install.sh`, 그다음 `bash start.sh` |
 | Python 환경을 직접 관리 | PyPI의 `mxready` | `python -m pip install mxready`, 그다음 `mxready-serve` |
-| Python 환경 보유 | `mxready-1.0.2-py3-none-any.whl` | 전용 venv에서 `python -m pip install <wheel 경로>`, 그다음 `mxready-serve` |
+| Python 환경 보유 | `mxready-1.1.0-py3-none-any.whl` | 전용 venv에서 `python -m pip install <wheel 경로>`, 그다음 `mxready-serve` |
 
 실행 후 <http://127.0.0.1:8000>을 열고, 터미널에서 `Ctrl+C`로 서비스를 중지합니다. ZIP은 Python 애플리케이션 설치 패키지이며,
 Python/Git이 붙어 있지 않고, 네이티브 EXE, DMG, 시스템 패키지 관리자 설치 프로그램도 아닙니다. 게시된 첨부 파일은

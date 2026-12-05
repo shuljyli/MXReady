@@ -221,7 +221,11 @@ def test_branch_only_rules_gain_a_prefilter(rule_id: str) -> None:
     catalog = load_rule_catalog(Path("src/mxready/resources/rules/v1"))
     by_id = {rule.id: rule for rule in catalog.rules}
 
-    for pattern in by_id[rule_id].patterns:
+    # The extended intrinsic rule also has a separate literal-mask pattern.
+    patterns = by_id[rule_id].patterns
+    if rule_id == "MXR-INTRINSIC-001":
+        patterns = patterns[:1]
+    for pattern in patterns:
         if pattern.type != "regex" or pattern.expression is None:
             continue
         prefilter = _required_prefilter(pattern.expression, regex_flags(pattern.flags))

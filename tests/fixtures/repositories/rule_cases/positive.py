@@ -26,6 +26,10 @@ dist.init_process_group(backend="nccl", init_method="env://")
 scaler = torch.cuda.amp.GradScaler()
 
 
+def triton_inline_asm(tl, x):
+    return tl.inline_asm_elementwise("mov.u32 $0, $1;", "=r,r", [x], tl.int32, True, 1)
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires cuda")
 def skipped_test():
     pass

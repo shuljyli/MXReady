@@ -61,6 +61,11 @@ def _passes(expression: str, text: str, flags: int = 0) -> bool:
         # 分支里唯一片段都短于阈值，整体放弃预过滤
         ("(?:a|bb)", None),
         ("(?:sm|compute)_[0-9]{2,3}", None),
+        (r"(?:exceptional_keyword|run)cuda", (("cuda", False),)),
+        (r"#\s*include\s*<cuda\b", (("<cuda", False),)),
+        (r"os\.environ\[(?=[^\]\n]*NCCL_)[^\]\n]+", (("NCCL_", False),)),
+        (r"(?!NCCL_)cuda", (("cuda", False),)),
+        (r"(?:(?=NCCL_)abc)?cuda", (("cuda", False),)),
     ],
 )
 def test_literals_carry_positional_flags(expression, expected) -> None:
@@ -81,6 +86,7 @@ def test_literals_carry_positional_flags(expression, expected) -> None:
         ("NCCL_DEBUG", "nccl_debug", re.IGNORECASE),
         # 无 cased 字符的字面量走精确匹配，re.IGNORECASE 对它没有影响
         ("(?i)沐曦芯", "沐曦芯", 0),
+        (r"os\.environ\[(?=[^\]\n]*NCCL_)[^\]\n]+", 'os.environ["NCCL_DEBUG"]', 0),
     ],
 )
 def test_matching_text_is_never_rejected(expression, text, flags) -> None:
@@ -157,6 +163,15 @@ def test_prefilter_degrades_to_full_scan_without_parser(monkeypatch) -> None:
 
     assert rule_engine._required_prefilter("(?i:abcdef)", re.NOFLAG) is None
     assert evaluate_rules(catalog, index, facts) == baseline
+
+
+def test_prefilter_preserves_every_finding_in_combined_fixture() -> None:
+    index = build_file_index(FIXTURE.parent / "rule_cases")
+    facts = extract_project_facts(index)
+    catalog = load_rule_catalog(RULES)
+    assert evaluate_rules(catalog, index, facts) == evaluate_rules(
+        catalog, index, facts, enable_prefilter=False
+    )
 
 
 def test_folded_cache_stops_growing_past_budget() -> None:

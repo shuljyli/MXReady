@@ -1,7 +1,7 @@
 # MXReady
 
 [![CI](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml/badge.svg)](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.0.2-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 
@@ -19,7 +19,7 @@ MXReady 先把代码读一遍（只读，不运行），把可能出问题的地
 
 - 接收 GitHub、Gitee 的公开 HTTPS 仓库，可以指定分支、标签或 40 位提交；
 - 扫描 Python、C/C++、CUDA、CMake、Shell、TOML、YAML 等文本文件；
-- 内置 **35 条规则**（`MXR-*`），每条结果都带文件、行号、命中的代码、建议和权威参考；
+- 内置 **37 条规则**（`MXR-*`），每条结果都带文件、行号、命中的代码、建议和权威参考；
 - 测试、示例和文档里出现的命中只算提示：仍然列进报告，但不会让整个项目被判成阻塞；
 - 输出 JSON、Markdown、SVG 徽章和可打印的 HTML 报告（浏览器打印转 PDF），以及一个只依赖标准库的远程验证包；
 - 静态结论和真机验证结论分开显示，不混在一起；
@@ -80,7 +80,7 @@ Python 代码统一放在 `src/`；默认规则和验证 schema 随安装包发�
 | 能力 | 状态 | 验证方式 |
 | --- | --- | --- |
 | 公开仓库静态扫描（GitHub / Gitee，可指定分支、标签或 40 位提交） | 可用 | 端到端测试 + 示例报告 |
-| 35 条 `MXR-*` 检查规则 | 可用 | 每条规则含正例与相似反例夹具 |
+| 37 条 `MXR-*` 检查规则 | 可用 | 每条规则含正例与相似反例夹具 |
 | 报告输出：JSON / Markdown / HTML / SVG 徽章 | 可用 | 契约测试 + `generate_contracts.py --check` |
 | 迁移进度仪表盘（跨仓库聚合、阻塞项趋势） | 可用 | 后端聚合测试 + Vitest |
 | 远程验证包与标准库 runner | 可用 | 安装包回归 + 安全边界测试 |
@@ -109,7 +109,7 @@ CI 覆盖 Python 3.11 / 3.12 / 3.13 × Windows / Linux / macOS，另有 Python 3
 
 ## 安装与启动
 
-当前源码版本为 **1.0.2**。发行包与 PyPI 的实际可用版本以各发布页面为准；
+当前源码版本为 **1.1.0**。发行包与 PyPI 的实际可用版本以各发布页面为准；
 下载或安装时请核对版本与摘要。
 
 普通使用者直接安装包含网页的发布包即可，无需 Node.js，也无需安装 PyTorch 或 GPU 驱动；
@@ -117,11 +117,11 @@ CI 覆盖 Python 3.11 / 3.12 / 3.13 × Windows / Linux / macOS，另有 Python 3
 
 | 平台 | 安装包 | 完整解压后，在包目录中执行 |
 | --- | --- | --- |
-| Windows 10/11 | `mxready-1.0.2-windows.zip` | PowerShell：`.\install.ps1`，然后 `.\start.ps1` |
-| Linux | `mxready-1.0.2-linux.zip` | `bash install.sh`，然后 `bash start.sh` |
-| macOS（Apple Silicon / Intel） | `mxready-1.0.2-macos.zip` | `bash install.sh`，然后 `bash start.sh` |
+| Windows 10/11 | `mxready-1.1.0-windows.zip` | PowerShell：`.\install.ps1`，然后 `.\start.ps1` |
+| Linux | `mxready-1.1.0-linux.zip` | `bash install.sh`，然后 `bash start.sh` |
+| macOS（Apple Silicon / Intel） | `mxready-1.1.0-macos.zip` | `bash install.sh`，然后 `bash start.sh` |
 | 自行管理 Python 环境 | PyPI 上的 `mxready` | `python -m pip install mxready`，然后 `mxready-serve` |
-| 已有 Python 环境 | `mxready-1.0.2-py3-none-any.whl` | 在专用 venv 中 `python -m pip install <wheel路径>`，然后 `mxready-serve` |
+| 已有 Python 环境 | `mxready-1.1.0-py3-none-any.whl` | 在专用 venv 中 `python -m pip install <wheel路径>`，然后 `mxready-serve` |
 
 启动后打开 <http://127.0.0.1:8000>，终端中按 `Ctrl+C` 停止服务。ZIP 是 Python 应用安装包，
 不附带 Python/Git，也不是原生 EXE、DMG 或系统包管理器安装程序。已发布的附件见

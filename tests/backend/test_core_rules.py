@@ -43,6 +43,8 @@ EXPECTED_RULES = {
     "MXR-WARP-001": Severity.BLOCKER,
     "MXR-THRUST-001": Severity.INFO,
     "MXR-CUB-001": Severity.INFO,
+    "MXR-LIBRARY-002": Severity.WARNING,
+    "MXR-PTX-002": Severity.WARNING,
     "MXR-TOOLCHAIN-002": Severity.INFO,
 }
 PRIMARY_SOURCE_PREFIXES = {
@@ -59,6 +61,8 @@ PRIMARY_SOURCE_PREFIXES = {
     "https://developer.metax-tech.com/",
     # NVIDIA 一手文档：内联 PTX 绑定 NVIDIA 虚拟 ISA
     "https://docs.nvidia.com/cuda/inline-ptx-assembly/index.html",
+    "https://docs.nvidia.com/cuda/nvrtc/",
+    "https://triton-lang.org/main/python-api/",
 }
 RULE_CASES = {
     "MXR-TOOLCHAIN-001": (
@@ -253,7 +257,51 @@ RULE_CASES = {
         "cub::DeviceReduce::Sum(temp, bytes, input, output, count);\n",
         "int cub_debug_level = 2;\n",
     ),
+    "MXR-LIBRARY-002": (
+        "kernel.cxx",
+        "#include <nvrtc.h>\nnvrtcCompileProgram(program, 0, nullptr);\n",
+        "#include <hip/hiprtc.h>\nhiprtcCompileProgram(program, 0, nullptr);\n",
+    ),
+    "MXR-PTX-002": (
+        "kernel.py",
+        'tl.inline_asm_elementwise("mov.u32 $0, $1;", "=r,r", [x], tl.int32, True, 1)\n',
+        "tl.inline_asm_elementwise_config(x)\n",
+    ),
 }
+
+
+def test_warp_masks_are_scoped_to_lane_arithmetic_or_warp_intrinsics(tmp_path):
+    (tmp_path / "lanes.inl").write_text(
+        "int warp = threadIdx.x >> 5;\n"
+        "int lane = threadIdx.x & 0x1Fu;\n"
+        "auto val = __match_any_sync(0xFFFFFFFFu, x);\n"
+        "uint32_t crc = 0xffffffff;\n"
+        "int other = threadIdx.x >> 6;\n"
+        "int wave_lane = threadIdx.x & 0x3f;\n"
+        "int fixed = threadIdx.x & 63; // previously threadIdx.x & 31\n",
+        encoding="utf-8",
+    )
+    findings = _evaluate(tmp_path)
+    warp_findings = [f for f in findings if f.rule_id == "MXR-WARP-001"]
+    assert [(f.line_start, f.severity) for f in warp_findings] == [
+        (1, Severity.BLOCKER),
+        (2, Severity.BLOCKER),
+        (7, Severity.INFO),
+    ]
+    [(line, severity)] = [
+        (f.line_start, f.severity) for f in findings if f.rule_id == "MXR-INTRINSIC-001"
+    ]
+    assert (line, severity) == (3, Severity.WARNING)
+
+
+@pytest.mark.parametrize("name", ["meson.build", "BUILD", "BUILD.bazel"])
+def test_modern_build_files_are_indexed_and_checked_for_architectures(tmp_path, name):
+    (tmp_path / name).write_text(
+        'cuda_flags = ["-gencode=arch=compute_80"] # earlier target sm_70\n',
+        encoding="utf-8",
+    )
+    levels = [f.severity for f in _evaluate(tmp_path) if f.rule_id == "MXR-ARCH-002"]
+    assert levels == [Severity.WARNING, Severity.INFO]
 
 
 def test_mvp_rule_pack_has_exact_documented_inventory() -> None:

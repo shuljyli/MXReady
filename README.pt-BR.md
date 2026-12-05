@@ -1,7 +1,7 @@
 # MXReady
 
 [![CI](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml/badge.svg)](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.0.2-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 
@@ -19,7 +19,7 @@ Ele não reescreve o seu código nem fornece números como "porcentagem de compa
 
 - Recebe repositórios HTTPS públicos do GitHub e do Gitee, com opção de branch, tag ou commit de 40 caracteres;
 - Varre arquivos de texto em Python, C/C++, CUDA, CMake, Shell, TOML, YAML etc.;
-- Inclui **35 regras** (`MXR-*`); cada resultado traz arquivo, linha, código atingido, recomendação e referência de fonte primária;
+- Inclui **37 regras** (`MXR-*`); cada resultado traz arquivo, linha, código atingido, recomendação e referência de fonte primária;
 - Ocorrências em testes, exemplos e documentação contam apenas como avisos: continuam listadas no relatório, mas não fazem o projeto inteiro ser considerado bloqueado;
 - Gera relatórios em JSON, Markdown, badge SVG e HTML imprimível (impressão do navegador para PDF), além de um pacote de verificação remota que depende apenas da biblioteca padrão;
 - Conclusões estáticas e conclusões de verificação em hardware real são exibidas separadamente, sem se misturar;
@@ -75,7 +75,7 @@ O código Python fica unificado em `src/`; as regras padrão e o schema de verif
 | Capacidade | Status | Como é verificado |
 | --- | --- | --- |
 | Varredura estática de repositórios públicos (GitHub / Gitee, com opção de branch, tag ou commit de 40 caracteres) | Disponível | Testes de ponta a ponta + relatórios de exemplo |
-| 35 regras `MXR-*` | Disponível | Cada regra inclui fixtures positivos e negativos semelhantes |
+| 37 regras `MXR-*` | Disponível | Cada regra inclui fixtures positivos e negativos semelhantes |
 | Relatórios: JSON / Markdown / HTML / badge SVG | Disponível | Testes de contrato + `generate_contracts.py --check` |
 | Painel de progresso da migração (agregação entre repositórios, tendência de bloqueios) | Disponível | Testes de agregação do backend + Vitest |
 | Pacote de verificação remota e runner só com biblioteca padrão | Disponível | Regressão do instalador + testes de fronteiras de segurança |
@@ -107,11 +107,11 @@ nas três plataformas é preciso ter **Python 3.11+ (com pip/venv) e Git** pré-
 
 | Plataforma | Pacote | Após extrair completamente, execute no diretório do pacote |
 | --- | --- | --- |
-| Windows 10/11 | `mxready-1.0.2-windows.zip` | PowerShell: `.\install.ps1`, depois `.\start.ps1` |
-| Linux | `mxready-1.0.2-linux.zip` | `bash install.sh`, depois `bash start.sh` |
-| macOS (Apple Silicon / Intel) | `mxready-1.0.2-macos.zip` | `bash install.sh`, depois `bash start.sh` |
+| Windows 10/11 | `mxready-1.1.0-windows.zip` | PowerShell: `.\install.ps1`, depois `.\start.ps1` |
+| Linux | `mxready-1.1.0-linux.zip` | `bash install.sh`, depois `bash start.sh` |
+| macOS (Apple Silicon / Intel) | `mxready-1.1.0-macos.zip` | `bash install.sh`, depois `bash start.sh` |
 | Gerencia o próprio ambiente Python | `mxready` no PyPI | `python -m pip install mxready`, depois `mxready-serve` |
-| Já tem ambiente Python | `mxready-1.0.2-py3-none-any.whl` | em um venv dedicado: `python -m pip install <caminho-do-wheel>`, depois `mxready-serve` |
+| Já tem ambiente Python | `mxready-1.1.0-py3-none-any.whl` | em um venv dedicado: `python -m pip install <caminho-do-wheel>`, depois `mxready-serve` |
 
 Após iniciar, abra <http://127.0.0.1:8000> e pressione `Ctrl+C` no terminal para parar o serviço. O ZIP é um pacote de instalação de aplicação Python,
 não inclui Python/Git e não é um EXE, DMG nativo nem instalador de gerenciador de pacotes do sistema. Os anexos publicados:

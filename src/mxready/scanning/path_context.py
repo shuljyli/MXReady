@@ -33,6 +33,7 @@ class PathRole(StrEnum):
     EXAMPLE = "example"
     DOC = "doc"
     BENCHMARK = "benchmark"
+    VENDORED = "vendored"
 
 
 # 判定顺序即优先级：`docs/examples/x.cu` 归为示例，而不是文档。
@@ -65,6 +66,7 @@ _ROLE_SEGMENTS: tuple[tuple[PathRole, frozenset[str]], ...] = (
         PathRole.DOC,
         frozenset({"doc", "docs", "documentation"}),
     ),
+    (PathRole.VENDORED, frozenset({"third_party", "third-party", "3rdparty", "external"})),
 )
 
 # 只对这两档降级：info 本来就是提示，再写一遍原因只是噪音。
@@ -106,6 +108,8 @@ def classify_path(relative_path: str) -> PathRole:
     directories = segments[:-1]
     for role, names in _ROLE_SEGMENTS:
         if any(segment in names for segment in directories):
+            if role is PathRole.VENDORED and _is_test_filename(segments[-1]):
+                return PathRole.TEST
             return role
 
     if _is_test_filename(segments[-1]):
@@ -114,7 +118,7 @@ def classify_path(relative_path: str) -> PathRole:
 
 
 def is_demoted(relative_path: str) -> bool:
-    return classify_path(relative_path) is not PathRole.SOURCE
+    return classify_path(relative_path) in _ROLE_NOTES
 
 
 def apply_path_context(
@@ -126,7 +130,7 @@ def apply_path_context(
 
     for finding in findings:
         role = classify_path(finding.relative_path)
-        if role is PathRole.SOURCE or finding.severity not in _DEMOTABLE:
+        if role not in _ROLE_NOTES or finding.severity not in _DEMOTABLE:
             adjusted.append(finding)
             continue
         demoted.setdefault(role, {}).setdefault(finding.rule_id, set()).add(finding.relative_path)

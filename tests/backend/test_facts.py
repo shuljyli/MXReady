@@ -36,6 +36,24 @@ def test_every_true_boolean_fact_has_deterministic_source_locations() -> None:
     assert list(facts.locations) == sorted(facts.locations)
 
 
+def test_extracts_build_requirements_and_dependency_groups_with_source_lines(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        '# 名称 ß "flash-attn>=2"\n'
+        '[build-system]\nrequires = ["setuptools", "flash-attn>=2"]\n'
+        '[dependency-groups]\ntests = ["apex", {include-group = "tools"}]\n'
+        'tools = ["nvidia-tensorrt>=10"]\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "meson.build").write_text("project('extension', 'cpp')\n")
+    (tmp_path / "BUILD.bazel").write_text('cc_library(name = "extension")\n')
+    facts = extract_project_facts(build_file_index(tmp_path))
+    assert facts.dependencies == {"setuptools", "flash-attn", "apex", "nvidia-tensorrt"}
+    assert facts.locations["dependency:flash-attn"][0].line == 3
+    assert facts.locations["dependency:apex"][0].line == 5
+    assert facts.locations["dependency:nvidia-tensorrt"][0].line == 6
+    assert facts.build_systems == {"setuptools", "meson", "bazel"}
+
+
 def test_fact_extraction_parses_but_never_executes_python_build_files(
     tmp_path: Path,
 ) -> None:
