@@ -1,5 +1,115 @@
 {
   "$defs": {
+    "VerificationBuildEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "upstream_commit": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Upstream Commit",
+          "type": "string"
+        },
+        "command_id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Command Id",
+          "type": "string"
+        },
+        "module": {
+          "maxLength": 256,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+          "title": "Module",
+          "type": "string"
+        },
+        "distribution": {
+          "maxLength": 256,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Distribution",
+          "type": "string"
+        },
+        "wheel_member": {
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$",
+          "title": "Wheel Member",
+          "type": "string"
+        },
+        "patch_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Patch Sha256",
+          "type": "string"
+        },
+        "wheel_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Wheel Sha256",
+          "type": "string"
+        },
+        "observed_patch_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Patch Sha256"
+        },
+        "observed_wheel_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Wheel Sha256"
+        },
+        "wheel_member_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Wheel Member Sha256"
+        },
+        "probe": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VerifiedWheelProbe"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema_version",
+        "upstream_commit",
+        "command_id",
+        "module",
+        "distribution",
+        "wheel_member",
+        "patch_sha256",
+        "wheel_sha256",
+        "observed_patch_sha256",
+        "observed_wheel_sha256",
+        "wheel_member_sha256",
+        "probe"
+      ],
+      "title": "VerificationBuildEvidence",
+      "type": "object"
+    },
     "VerificationCheck": {
       "additionalProperties": false,
       "properties": {
@@ -165,6 +275,51 @@
       ],
       "title": "VerifiedRepositoryState",
       "type": "object"
+    },
+    "VerifiedWheelProbe": {
+      "additionalProperties": false,
+      "properties": {
+        "origin": {
+          "enum": [
+            "distribution-file",
+            "different-file",
+            "unavailable"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "module_file_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Module File Sha256"
+        },
+        "installed_wheel_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Installed Wheel Sha256"
+        }
+      },
+      "required": [
+        "origin",
+        "module_file_sha256",
+        "installed_wheel_sha256"
+      ],
+      "title": "VerifiedWheelProbe",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -173,6 +328,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/VerifiedRepositoryState"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "build_evidence": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VerificationBuildEvidence"
         },
         {
           "type": "null"

@@ -11,6 +11,14 @@ from pydantic import (
     model_validator,
 )
 
+from mxready_runner.evidence import (
+    DISTRIBUTION_PATTERN,
+    MAX_LABEL_LENGTH,
+    MEMBER_PATTERN,
+    MODULE_PATTERN,
+    SHA256_PATTERN,
+)
+
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -305,8 +313,55 @@ class VerifiedRepositoryState(StrictModel):
     dirty: Literal[False]
 
 
+class VerifiedWheelProbe(StrictModel):
+    origin: Literal["distribution-file", "different-file", "unavailable"]
+    module_file_sha256: str | None = Field(pattern=SHA256_PATTERN)
+    installed_wheel_sha256: str | None = Field(pattern=SHA256_PATTERN)
+
+
+class VerificationBuildEvidence(StrictModel):
+    schema_version: Literal["1.0"]
+    upstream_commit: str = Field(pattern=r"^[0-9a-f]{40}$")
+    command_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
+    module: str = Field(pattern=MODULE_PATTERN, max_length=MAX_LABEL_LENGTH)
+    distribution: str = Field(pattern=DISTRIBUTION_PATTERN, max_length=MAX_LABEL_LENGTH)
+    wheel_member: str = Field(pattern=MEMBER_PATTERN, max_length=MAX_LABEL_LENGTH)
+    patch_sha256: str = Field(pattern=SHA256_PATTERN)
+    wheel_sha256: str = Field(pattern=SHA256_PATTERN)
+    observed_patch_sha256: str | None = Field(pattern=SHA256_PATTERN)
+    observed_wheel_sha256: str | None = Field(pattern=SHA256_PATTERN)
+    wheel_member_sha256: str | None = Field(pattern=SHA256_PATTERN)
+    probe: VerifiedWheelProbe | None
+
+    def comparison_status(self) -> Literal["match", "mismatch", "unavailable"]:
+        probe = self.probe
+        comparisons: list[tuple[str | None, str | None]] = [
+            (self.patch_sha256, self.observed_patch_sha256),
+            (self.wheel_sha256, self.observed_wheel_sha256),
+        ]
+        if probe is not None:
+            if probe.origin == "different-file":
+                return "mismatch"
+            comparisons.extend(
+                [
+                    (self.wheel_sha256, probe.installed_wheel_sha256),
+                    (self.wheel_member_sha256, probe.module_file_sha256),
+                ]
+            )
+        if any(a is not None and b is not None and a != b for a, b in comparisons):
+            return "mismatch"
+        if (
+            probe is not None
+            and probe.origin == "distribution-file"
+            and all(a is not None and b is not None for a, b in comparisons)
+        ):
+            return "match"
+        return "unavailable"
+
+
 class VerificationRun(StrictModel):
     repository_state: VerifiedRepositoryState | None = None
+    build_evidence: VerificationBuildEvidence | None = None
 
     @model_validator(mode="after")
     def repository_state_matches(self) -> "VerificationRun":
@@ -336,6 +391,13 @@ class VerificationRun(StrictModel):
             item.status != "passed" for item in self.commands
         ):
             raise ValueError("passed results cannot contain failed commands")
+        if self.build_evidence is not None:
+            evidence = self.build_evidence
+            if self.repository_state is None or evidence.upstream_commit != self.repository_commit:
+                raise ValueError("build evidence must refer to the checked repository commit")
+            command = next((item for item in self.commands if item.id == evidence.command_id), None)
+            if command is None or (evidence.probe is not None and command.status != "passed"):
+                raise ValueError("build evidence must refer to the recorded project command")
         return self
 
 
@@ -371,10 +433,16 @@ class VerificationOutput(StrictModel):
     stderr: str
 
 
+class VerificationBuildEvidenceDetail(StrictModel):
+    status: Literal["match", "mismatch", "unavailable"]
+    evidence: VerificationBuildEvidence
+
+
 class VerificationDetail(StrictModel):
     summary: VerificationSummary
     checks: list[VerificationOutput]
     commands: list[VerificationOutput]
+    build_evidence: VerificationBuildEvidenceDetail | None = None
 
 
 def _validate_result_command(value: list[str]) -> list[str]:

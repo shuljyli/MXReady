@@ -73,6 +73,66 @@ python -m mxready_runner run \
 
 每个 stdout/stderr 最多 16 KiB。输出会对常见 `TOKEN`、`PASSWORD`、`SECRET`、`KEY`、`AUTHORIZATION` 赋值及主目录用户名做脱敏，但自动脱敏不可能覆盖所有敏感格式。
 
+## 构建产物来源（可选）
+
+在可控主机上，保留实际参与构建的补丁和 wheel，并在构建时记录两者的 SHA-256。
+把下面的结构保存为独立的 `build-evidence.json`，将占位的提交和摘要换成实测值。
+`upstream_commit` 必须与本次扫描、验证清单和干净 checkout 的 40 位提交相同。
+`command_id` 对应 `project_commands` 中要观测的一条命令。
+`distribution` 使用小写连字符分隔的安装包名，`wheel_member` 是 wheel 根目录内的文件名。
+对于二进制扩展，选择实际测试的扩展子模块与其 `.so` 或 `.pyd` 文件。
+
+```json
+{
+  "schema_version": "1.0",
+  "upstream_commit": "<40 位提交>",
+  "command_id": "smoke",
+  "module": "example_extension",
+  "distribution": "example-extension",
+  "wheel_member": "example_extension/__init__.py",
+  "patch_sha256": "<64 位小写十六进制>",
+  "wheel_sha256": "<64 位小写十六进制>"
+}
+```
+
+在用于验证的 Python 环境中，通过其包管理器手动安装具体的本地 wheel，保留安装生成的
+`direct_url.json` 归档摘要。例如，使用 pip 安装时可在文件 URL 附上实测的 SHA-256。
+仅传普通文件路径的安装可能缺少归档摘要。
+
+```bash
+python -m pip install --no-deps 'file:///absolute/path/to/example_extension-1.0-py3-none-any.whl#sha256=<64 位小写十六进制>'
+```
+
+确保审核后的 smoke 命令使用这个已准备好的 Python 环境。在该命令的 Python
+进程内，使用目标模块完成断言后调用探针。解压 ZIP 的场景可按以下方式载入辅助文件，
+已安装 MXReady 时也可以直接从 `mxready_runner.evidence` 导入 `emit_wheel_origin`。
+
+```python
+from runpy import run_path
+
+# 此处执行已审阅的断言，使用本次实际要观测的模块。
+emit_wheel_origin = run_path("/path/to/bundle/mxready_runner/evidence.py")["emit_wheel_origin"]
+emit_wheel_origin("example_extension", "example-extension", "example_extension/__init__.py")
+```
+
+```bash
+python -m mxready_runner run --manifest mxready.yml --repo-dir /path/to/checkout \
+  --build-evidence build-evidence.json --patch migration.patch --wheel /path/to/built.whl \
+  --output result.json
+```
+
+runner 经批准并确认 checkout 后，只读取显式传入的本地证据文件。补丁上限为 16 MiB，
+wheel 上限为 512 MiB，单个模块文件上限为 256 MiB。它散列 wheel 内的指定条目，无需解压该文件，
+并从成功命令的有界输出收集一次探针观测。探针使用这一进程中已导入模块的文件位置，
+检查安装包的文件记录和归档摘要，不另行导入目标模块。新增证据只保存模块名、
+wheel 内相对文件名、来源分类和摘要，省略本机绝对路径和安装 URL。
+
+上传后在「验证详情与历史」中打开相应记录。出现冲突时会显示来源或摘要不匹配。
+缺少可比对文件、模块探针、安装摘要或唯一对应的安装包时，结果为无法比对。
+没有该扩展的结果显示未采集构建产物来源。摘要一致限于上传记录中的指定文件和安装元数据。
+这项比对无法证明补丁曾参与构建、还原完整构建过程、认证供应链或证明所有依赖的来源。
+硬件状态与 runner 退出码继续取决于原有环境检查和命令结果。
+
 ## 上传前检查
 
 1. 确认 `scan_id` 和 `repository_commit` 对应当前报告；

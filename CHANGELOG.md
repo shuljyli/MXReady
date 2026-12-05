@@ -7,6 +7,8 @@
 
 ### Added
 
+- 远程验证 runner 可选记录本地补丁、wheel 与获批项目命令中实际导入的模块来源。
+  Web 验证历史展示摘要匹配、冲突、无法比对及未采集状态，继续读取旧版验证结果。
 - 规则定义与扫描发现新增可选结构化字段 `compatible_alternatives`（`CompatibleAlternative`），针对 `flash-attn`、`xformers`、`bitsandbytes`、`tensorrt`、`apex`、`torch.distributed` NCCL、CUDA 数学库头文件、warp 宽度/内建函数与内联 PTX 等高频项提供跨 NVIDIA CUDA 与沐曦 MXMACA 的通用兼容算子推荐及适用条件与验证提示；同步覆盖 JSON、Markdown、HTML、SARIF 报告、MCP 工具、TUI 与 Web 前端展示，并保持旧报告兼容读取。
 
 ### Changed
