@@ -5,8 +5,22 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-06
+
+### Added
+
+- 扩充静态扫描覆盖，支持 C++ 模板源码、Meson 和 Bazel 构建文件、Python 构建期依赖与 PEP 735 依赖组。
+  新增 NVRTC 和 Triton 内联汇编规则，补充线程束移位与十六进制掩码检查。
+
+### Changed
+
+- 正则子进程按文件批量匹配。Web 和批量扫描复用有时限和请求上限的工作进程。
+- 完整落在源码注释里的阻塞或警告命中降为提示，保留逐处证据与报告告警。
+- 内置规则集升级为 v5。严格 CI 对比需要用当前扫描器重新生成基线。
+
 ### Fixed
 
+- 同一规则在同一文件的阻塞命中和提示分别计数。新增注释或文档字符串中的反例不会抬高 CI 阻塞计数。
 - 修复长仓库名截断后因尾部连字符而无法批量扫描的问题。同批次内标签冲突的仓库使用不同文件名，
   让 CSV 指向各自的报告。清单读取失败时输出简短错误并返回退出码 1。
 - 修复 macOS/Linux 上 `make test` 无法导入 `scripts` 下的契约生成脚本而中止收集的问题。
@@ -395,7 +409,8 @@ MXMACA；正式版本将在后续发布。
 - Web 扫描路径永不执行被扫描仓库中的代码。
 - 仓库地址主机白名单、受限 Git 获取、只读索引与上传结果严格校验。
 
-[Unreleased]: https://github.com/shuljyli/MXReady/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/shuljyli/MXReady/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/shuljyli/MXReady/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/shuljyli/MXReady/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/shuljyli/MXReady/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/shuljyli/MXReady/compare/v0.3.1...v1.0.0

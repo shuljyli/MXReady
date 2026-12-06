@@ -71,14 +71,16 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = True) -
             extra_directory=resolved.extra_rules_dir,
         )
         app.state.rule_catalog = catalog
+        analyzer = ScanAnalyzer(
+            catalog,
+            providers=providers,
+            enable_prefilter=resolved.prefilter_enabled,
+            reuse_regex_worker=True,
+        )
         app.state.scan_service = ScanService(
             store,
             GitClient(),
-            ScanAnalyzer(
-                catalog,
-                providers=providers,
-                enable_prefilter=resolved.prefilter_enabled,
-            ),
+            analyzer,
             resolved,
             providers=providers,
         )
@@ -88,8 +90,11 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = True) -
         try:
             yield
         finally:
-            if start_worker:
-                await run_in_threadpool(worker.stop)
+            try:
+                if start_worker:
+                    await run_in_threadpool(worker.stop)
+            finally:
+                await run_in_threadpool(analyzer.close)
 
     app = FastAPI(title="MXReady", version=__version__, lifespan=lifespan)
     if resolved.rate_limit_enabled:

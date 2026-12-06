@@ -1,25 +1,63 @@
 {
-  "schema_version": 1,
-  "scope": "Small source excerpts only. Evaluates labeled raw rule signals, not complete projects or statistical accuracy. Additional matches remain unreviewed.",
+  "schema_version": 2,
+  "scope": "Reviewed source excerpts and small synthetic context repositories. Unlabeled hits are reported separately. The sample is not a statistical accuracy estimate.",
+  "projects": {
+    "pytorch/extension-cpp": {
+      "commit": "1c325b202ae5e11de3cefb9a65be28f47949edd4",
+      "license": "Pinned source citation for two standard include directives; no license file located at this commit.",
+      "license_url": "https://github.com/pytorch/extension-cpp/blob/1c325b202ae5e11de3cefb9a65be28f47949edd4/README.md"
+    },
+    "NVIDIA/apex": {
+      "commit": "575968bc1f9127ccd61003a681472a83af4ff1a1",
+      "license": "BSD-3-Clause",
+      "license_url": "https://github.com/NVIDIA/apex/blob/575968bc1f9127ccd61003a681472a83af4ff1a1/LICENSE"
+    },
+    "NVIDIA/cuda-samples": {
+      "commit": "5443602d89ed99aede2e4b7bf329daddeadb320e",
+      "license": "BSD-3-Clause",
+      "license_url": "https://github.com/NVIDIA/cuda-samples/blob/5443602d89ed99aede2e4b7bf329daddeadb320e/LICENSE"
+    },
+    "bitsandbytes-foundation/bitsandbytes": {
+      "commit": "a616886cacf86701514f0cb1d6be760f967481c0",
+      "license": "MIT",
+      "license_url": "https://github.com/bitsandbytes-foundation/bitsandbytes/blob/a616886cacf86701514f0cb1d6be760f967481c0/LICENSE"
+    },
+    "Dao-AILab/causal-conv1d": {
+      "commit": "cd81f0413cad2fc1e6f17e785ac39f59aae690cd",
+      "license": "BSD-3-Clause",
+      "license_url": "https://github.com/Dao-AILab/causal-conv1d/blob/cd81f0413cad2fc1e6f17e785ac39f59aae690cd/LICENSE"
+    },
+    "triton-lang/triton": {
+      "commit": "c817b9b63d40ead1ed023b7663f5ea14f676f4bc",
+      "license": "MIT",
+      "license_url": "https://github.com/triton-lang/triton/blob/c817b9b63d40ead1ed023b7663f5ea14f676f4bc/LICENSE"
+    }
+  },
   "cases": [
     {
       "id": "pytorch-cuda-headers",
-      "repository": "https://github.com/pytorch/extension-cpp",
-      "commit": "1c325b202ae5e11de3cefb9a65be28f47949edd4",
-      "path": "extension_cpp/extension_cpp/csrc/cuda/muladd.cu",
-      "source_blob_sha": "769513b10de9ab6c45a12572159dc1d94e49943b",
-      "source_lines": [
-        5,
-        6
+      "repository": "pytorch/extension-cpp",
+      "files": [
+        {
+          "path": "extension_cpp/extension_cpp/csrc/cuda/muladd.cu",
+          "source_blob_sha": "769513b10de9ab6c45a12572159dc1d94e49943b",
+          "source_lines": [
+            5,
+            6
+          ],
+          "excerpt": "#include <cuda.h>\n#include <cuda_runtime.h>\n",
+          "excerpt_sha256": "3a96d436a2617f8196681f8d84198596e16d5516cabac36240740a73a148c1e5"
+        }
       ],
-      "excerpt": "#include <cuda.h>\n#include <cuda_runtime.h>\n",
       "expected": [
         {
-          "rule_id": "MXR-HEADER-001",
+          "path": "extension_cpp/extension_cpp/csrc/cuda/muladd.cu",
+          "rule_id": "MXR-HEADER-002",
           "severity": "info"
         },
         {
-          "rule_id": "MXR-HEADER-002",
+          "path": "extension_cpp/extension_cpp/csrc/cuda/muladd.cu",
+          "rule_id": "MXR-HEADER-001",
           "severity": "info"
         }
       ],
@@ -27,39 +65,53 @@
         "MXR-PTX-001",
         "MXR-WARP-001"
       ],
-      "review_note": "CUDA headers register dependencies; they do not establish incompatibility."
+      "review_note": "The two headers are dependencies with informational severity."
     },
     {
       "id": "apex-inline-ptx",
-      "repository": "https://github.com/NVIDIA/apex",
-      "commit": "575968bc1f9127ccd61003a681472a83af4ff1a1",
-      "path": "apex/contrib/csrc/group_norm/group_norm_nhwc.h",
-      "source_blob_sha": "6b718c637595e3dd05a16a3344738c9ebd380363",
-      "source_lines": [
-        40
+      "repository": "NVIDIA/apex",
+      "files": [
+        {
+          "path": "apex/contrib/csrc/group_norm/group_norm_nhwc.h",
+          "source_blob_sha": "6b718c637595e3dd05a16a3344738c9ebd380363",
+          "source_lines": [
+            40,
+            40
+          ],
+          "excerpt": "  asm volatile(\"red.release.gpu.global.add.s32 [%0], %1;\" ::\"l\"(barrier), \"r\"(step));\n",
+          "excerpt_sha256": "f2d0ba41782b46d9d51c2c99715a5a317d30895318c1cc0b7b3597659188cd66"
+        }
       ],
-      "excerpt": "  asm volatile(\"red.release.gpu.global.add.s32 [%0], %1;\" ::\"l\"(barrier), \"r\"(step));\n",
       "expected": [
         {
+          "path": "apex/contrib/csrc/group_norm/group_norm_nhwc.h",
           "rule_id": "MXR-PTX-001",
           "severity": "blocker"
         }
       ],
-      "forbidden": [],
-      "review_note": "Literal NVIDIA inline PTX requires manual target-specific review."
+      "forbidden": [
+        "MXR-WARP-001"
+      ],
+      "review_note": "The release-qualified PTX instruction is specific to NVIDIA."
     },
     {
       "id": "cuda-runtime-header",
-      "repository": "https://github.com/NVIDIA/cuda-samples",
-      "commit": "5443602d89ed99aede2e4b7bf329daddeadb320e",
-      "path": "cpp/1_Utilities/deviceQuery/deviceQuery.cpp",
-      "source_blob_sha": "4d7da97bbf58e0154f14eba31f2e59811af348fb",
-      "source_lines": [
-        33
+      "repository": "NVIDIA/cuda-samples",
+      "files": [
+        {
+          "path": "cpp/1_Utilities/deviceQuery/deviceQuery.cpp",
+          "source_blob_sha": "4d7da97bbf58e0154f14eba31f2e59811af348fb",
+          "source_lines": [
+            33,
+            33
+          ],
+          "excerpt": "#include <cuda_runtime.h>\n",
+          "excerpt_sha256": "07ba49cf18f1e7c4aa884d9aece6ddda2e0f4563fe762e9658179c78537a04b6"
+        }
       ],
-      "excerpt": "#include <cuda_runtime.h>\n",
       "expected": [
         {
+          "path": "cpp/1_Utilities/deviceQuery/deviceQuery.cpp",
           "rule_id": "MXR-HEADER-001",
           "severity": "info"
         }
@@ -67,42 +119,47 @@
       "forbidden": [
         "MXR-WARP-001"
       ],
-      "review_note": "Runtime header is an informational dependency."
+      "review_note": "A Runtime API include is informational."
     },
     {
       "id": "cuda-queried-warp-size",
-      "repository": "https://github.com/NVIDIA/cuda-samples",
-      "commit": "5443602d89ed99aede2e4b7bf329daddeadb320e",
-      "path": "cpp/1_Utilities/deviceQuery/deviceQuery.cpp",
-      "source_blob_sha": "4d7da97bbf58e0154f14eba31f2e59811af348fb",
-      "source_lines": [
-        191
+      "repository": "NVIDIA/cuda-samples",
+      "files": [
+        {
+          "path": "cpp/1_Utilities/deviceQuery/deviceQuery.cpp",
+          "source_blob_sha": "4d7da97bbf58e0154f14eba31f2e59811af348fb",
+          "source_lines": [
+            191,
+            191
+          ],
+          "excerpt": "        printf(\"  Warp size:                                     %d\\n\", deviceProp.warpSize);\n",
+          "excerpt_sha256": "d902b39a4226f8910c289939c531eb727f440ca4a0b9454afc3507a4b35a79b3"
+        }
       ],
-      "excerpt": "        printf(\"  Warp size:                                     %d\\n\", deviceProp.warpSize);\n",
       "expected": [],
       "forbidden": [
         "MXR-WARP-001"
       ],
-      "review_note": "Printing queried warp width does not hard-code a 32-thread arithmetic assumption."
+      "review_note": "Reading a device property does not fix the width."
     },
     {
       "id": "bitsandbytes-inline-ptx",
-      "repository": "https://github.com/bitsandbytes-foundation/bitsandbytes",
-      "commit": "a616886cacf86701514f0cb1d6be760f967481c0",
-      "path": "csrc/gemm_4bit_simt.cu",
-      "source_blob_sha": "d0f5354fba6ec8f466f7a390f80c56616042c4e6",
-      "source_lines": [
-        285,
-        286,
-        287,
-        288,
-        289,
-        290,
-        291
+      "repository": "bitsandbytes-foundation/bitsandbytes",
+      "files": [
+        {
+          "path": "csrc/gemm_4bit_simt.cu",
+          "source_blob_sha": "d0f5354fba6ec8f466f7a390f80c56616042c4e6",
+          "source_lines": [
+            285,
+            291
+          ],
+          "excerpt": "            // clang-format off\n            asm volatile(\n                \"ld.global.cs.v4.u32 {%0,%1,%2,%3}, [%4];\\n\"\n                : \"=r\"(b_packed4.x), \"=r\"(b_packed4.y),\n                  \"=r\"(b_packed4.z), \"=r\"(b_packed4.w)\n                : \"l\"(bptr)\n            );\n",
+          "excerpt_sha256": "29c869b1700e428bbcf1bdfd168329ce5a09e92827938b6041288757063821e8"
+        }
       ],
-      "excerpt": "            // clang-format off\n            asm volatile(\n                \"ld.global.cs.v4.u32 {%0,%1,%2,%3}, [%4];\\n\"\n                : \"=r\"(b_packed4.x), \"=r\"(b_packed4.y),\n                  \"=r\"(b_packed4.z), \"=r\"(b_packed4.w)\n                : \"l\"(bptr)\n            );\n",
       "expected": [
         {
+          "path": "csrc/gemm_4bit_simt.cu",
           "rule_id": "MXR-PTX-001",
           "severity": "blocker"
         }
@@ -111,24 +168,486 @@
         "MXR-WARP-001",
         "MXR-ARCH-002"
       ],
-      "review_note": "4-bit GEMM SIMT kernel embeds literal PTX; the barrier and cache hints are NVIDIA-specific."
+      "review_note": "A literal vector load uses NVIDIA-specific cache modifiers."
     },
     {
       "id": "bitsandbytes-hardcoded-warp",
-      "repository": "https://github.com/bitsandbytes-foundation/bitsandbytes",
-      "commit": "a616886cacf86701514f0cb1d6be760f967481c0",
-      "path": "csrc/gemm_4bit_simt.cu",
-      "source_blob_sha": "d0f5354fba6ec8f466f7a390f80c56616042c4e6",
-      "source_lines": [
-        136,
-        137,
-        138,
-        139,
-        140
+      "repository": "bitsandbytes-foundation/bitsandbytes",
+      "files": [
+        {
+          "path": "csrc/gemm_4bit_simt.cu",
+          "source_blob_sha": "d0f5354fba6ec8f466f7a390f80c56616042c4e6",
+          "source_lines": [
+            136,
+            140
+          ],
+          "excerpt": "    constexpr int K_STRIDE = 32 * NUM_VAL; // = 1024 K elements per outer step\n\n    const int lane_id = threadIdx.x & 31;\n    const int warp_id = threadIdx.x >> 5;\n    const int warp_n = blockIdx.x * WARPS_PER_BLOCK + warp_id;\n",
+          "excerpt_sha256": "549c68ce4e666f44dc8441278be23a6a6ba74dde800a0d0b0b5c47a0a2329306"
+        }
       ],
-      "excerpt": "    constexpr int K_STRIDE = 32 * NUM_VAL; // = 1024 K elements per outer step\n\n    const int lane_id = threadIdx.x & 31;\n    const int warp_id = threadIdx.x >> 5;\n    const int warp_n = blockIdx.x * WARPS_PER_BLOCK + warp_id;\n",
       "expected": [
         {
+          "path": "csrc/gemm_4bit_simt.cu",
+          "rule_id": "MXR-WARP-001",
+          "severity": "blocker",
+          "count": 2
+        }
+      ],
+      "forbidden": [
+        "MXR-PTX-001"
+      ],
+      "review_note": "Lane mask and warp index both assume a 32-wide warp."
+    },
+    {
+      "id": "causal-conv1d-hardcoded-arch",
+      "repository": "Dao-AILab/causal-conv1d",
+      "files": [
+        {
+          "path": "setup.py",
+          "source_blob_sha": "0bcdd8153f87461bd2051cb25c4a8db516e5e05b",
+          "source_lines": [
+            179,
+            184
+          ],
+          "excerpt": "        cc_flag.append(\"-gencode\")\n        cc_flag.append(\"arch=compute_75,code=sm_75\")\n        cc_flag.append(\"-gencode\")\n        cc_flag.append(\"arch=compute_80,code=sm_80\")\n        cc_flag.append(\"-gencode\")\n        cc_flag.append(\"arch=compute_87,code=sm_87\")\n",
+          "excerpt_sha256": "d178d9e040c0e91ea88eb9b4a132a4b00b6fa0a9d2e72e4cae1d979f12971f6b"
+        }
+      ],
+      "expected": [
+        {
+          "path": "setup.py",
+          "rule_id": "MXR-ARCH-002",
+          "severity": "warning",
+          "count": 6
+        }
+      ],
+      "forbidden": [
+        "MXR-PTX-001",
+        "MXR-WARP-001"
+      ],
+      "review_note": "Six explicit architecture tokens occur across three flags."
+    },
+    {
+      "id": "apex-second-inline-ptx",
+      "repository": "NVIDIA/apex",
+      "files": [
+        {
+          "path": "apex/contrib/csrc/group_norm/group_norm_nhwc.h",
+          "source_blob_sha": "6b718c637595e3dd05a16a3344738c9ebd380363",
+          "source_lines": [
+            44,
+            44
+          ],
+          "excerpt": "    asm volatile(\"ld.global.acquire.gpu.b32 %0, [%1];\" : \"=r\"(found) : \"l\"(barrier));\n",
+          "excerpt_sha256": "02dc459f6698c01f252e87fcf3142ebf5f7ca0c7074661b5a716c2d4b2b23b7d"
+        }
+      ],
+      "expected": [
+        {
+          "path": "apex/contrib/csrc/group_norm/group_norm_nhwc.h",
+          "rule_id": "MXR-PTX-001",
+          "severity": "blocker"
+        }
+      ],
+      "forbidden": [
+        "MXR-WARP-001"
+      ],
+      "review_note": "The acquire load embeds literal PTX."
+    },
+    {
+      "id": "apex-fp-headers",
+      "repository": "NVIDIA/apex",
+      "files": [
+        {
+          "path": "apex/contrib/csrc/group_norm/group_norm_nhwc.h",
+          "source_blob_sha": "6b718c637595e3dd05a16a3344738c9ebd380363",
+          "source_lines": [
+            7,
+            9
+          ],
+          "excerpt": "#include <cuda_bf16.h>\n#include <cuda_fp16.h>\n#include <cuda_runtime_api.h>\n",
+          "excerpt_sha256": "0ca4a68d43a15b490ff14a1bc43bb16d57a6191ebfa032df5f4619465a582f00"
+        }
+      ],
+      "expected": [],
+      "forbidden": [
+        "MXR-PTX-001",
+        "MXR-HEADER-001",
+        "MXR-LIBRARY-002"
+      ],
+      "review_note": "CUDA datatype and runtime API headers differ from the exact runtime and NVRTC includes."
+    },
+    {
+      "id": "apex-nvcc-probe",
+      "repository": "NVIDIA/apex",
+      "files": [
+        {
+          "path": "setup.py",
+          "source_blob_sha": "2483979c2d607a96e0a3c4d9eaa91a36a89b0f8a",
+          "source_lines": [
+            65,
+            65
+          ],
+          "excerpt": "    raw_output = subprocess.check_output([cuda_dir + \"/bin/nvcc\", \"-V\"], universal_newlines=True)\n",
+          "excerpt_sha256": "2c5225a0e6b5281dfed9509654bccae56007b3072c103b38e417bdd56547cded"
+        }
+      ],
+      "expected": [
+        {
+          "path": "setup.py",
+          "rule_id": "MXR-TOOLCHAIN-001",
+          "severity": "blocker"
+        }
+      ],
+      "forbidden": [
+        "MXR-ARCH-002"
+      ],
+      "review_note": "The subprocess directly invokes nvcc to query its version."
+    },
+    {
+      "id": "apex-nvcc-diagnostic",
+      "repository": "NVIDIA/apex",
+      "files": [
+        {
+          "path": "setup.py",
+          "source_blob_sha": "2483979c2d607a96e0a3c4d9eaa91a36a89b0f8a",
+          "source_lines": [
+            95,
+            95
+          ],
+          "excerpt": "        f\"{global_option} was requested, but nvcc was not found.  Are you sure your environment has nvcc available?  \"\n",
+          "excerpt_sha256": "96e1df99553864cce9c09d90024c362724bd7149b22db406a49978b7f38fac48"
+        }
+      ],
+      "expected": [],
+      "forbidden": [
+        "MXR-TOOLCHAIN-001"
+      ],
+      "review_note": "An error message names the executable without invoking it."
+    },
+    {
+      "id": "apex-nvcc-argument-key",
+      "repository": "NVIDIA/apex",
+      "files": [
+        {
+          "path": "setup.py",
+          "source_blob_sha": "2483979c2d607a96e0a3c4d9eaa91a36a89b0f8a",
+          "source_lines": [
+            184,
+            184
+          ],
+          "excerpt": "                \"nvcc\": [\"-O3\", \"--use_fast_math\"],\n",
+          "excerpt_sha256": "458c8605466fcf7a03d6e763fb4b00faf6d8610819a286c792353bba1c02d8d9"
+        }
+      ],
+      "expected": [],
+      "forbidden": [
+        "MXR-TOOLCHAIN-001",
+        "MXR-ARCH-002"
+      ],
+      "review_note": "An extension argument key selects compiler options without calling nvcc."
+    },
+    {
+      "id": "apex-fixed-architecture-list",
+      "repository": "NVIDIA/apex",
+      "files": [
+        {
+          "path": "setup.py",
+          "source_blob_sha": "2483979c2d607a96e0a3c4d9eaa91a36a89b0f8a",
+          "source_lines": [
+            130,
+            130
+          ],
+          "excerpt": "            os.environ[\"TORCH_CUDA_ARCH_LIST\"] = \"7.5;8.0;8.6;9.0;10.0;11.0;12.0\"\n",
+          "excerpt_sha256": "1aee581ec2396186423ed089b9f30ed1dcd075130101030a610ba4a44cc98759"
+        }
+      ],
+      "expected": [
+        {
+          "path": "setup.py",
+          "rule_id": "MXR-BUILD-001",
+          "severity": "warning"
+        }
+      ],
+      "forbidden": [
+        "MXR-TOOLCHAIN-001"
+      ],
+      "review_note": "The assignment overrides PyTorch architecture selection."
+    },
+    {
+      "id": "apex-architecture-argument",
+      "repository": "NVIDIA/apex",
+      "files": [
+        {
+          "path": "setup.py",
+          "source_blob_sha": "2483979c2d607a96e0a3c4d9eaa91a36a89b0f8a",
+          "source_lines": [
+            542,
+            542
+          ],
+          "excerpt": "                \"-gencode=arch=compute_90,code=sm_90\",\n",
+          "excerpt_sha256": "a80143820a75fe13b5327343c38b2cb670c9a1b0e8669a30d72e5772f80a3314"
+        }
+      ],
+      "expected": [
+        {
+          "path": "setup.py",
+          "rule_id": "MXR-ARCH-002",
+          "severity": "warning"
+        },
+        {
+          "path": "setup.py",
+          "rule_id": "MXR-ARCH-001",
+          "severity": "warning"
+        }
+      ],
+      "forbidden": [
+        "MXR-TOOLCHAIN-001"
+      ],
+      "review_note": "An explicit gencode argument contains a target architecture."
+    },
+    {
+      "id": "cuda-driver-header",
+      "repository": "NVIDIA/cuda-samples",
+      "files": [
+        {
+          "path": "cpp/1_Utilities/deviceQuery/deviceQuery.cpp",
+          "source_blob_sha": "4d7da97bbf58e0154f14eba31f2e59811af348fb",
+          "source_lines": [
+            45,
+            45
+          ],
+          "excerpt": "#include <cuda.h>\n",
+          "excerpt_sha256": "43415c99d069824a2216d271b2b1b8e8e28b3371c5aa6c9d394bd8898ff5a9ac"
+        }
+      ],
+      "expected": [
+        {
+          "path": "cpp/1_Utilities/deviceQuery/deviceQuery.cpp",
+          "rule_id": "MXR-HEADER-002",
+          "severity": "info"
+        }
+      ],
+      "forbidden": [
+        "MXR-HEADER-001",
+        "MXR-LIBRARY-002"
+      ],
+      "review_note": "The CUDA driver header is distinct from Runtime or NVRTC."
+    },
+    {
+      "id": "cuda-standard-headers",
+      "repository": "NVIDIA/cuda-samples",
+      "files": [
+        {
+          "path": "cpp/1_Utilities/deviceQuery/deviceQuery.cpp",
+          "source_blob_sha": "4d7da97bbf58e0154f14eba31f2e59811af348fb",
+          "source_lines": [
+            35,
+            37
+          ],
+          "excerpt": "#include <iostream>\n#include <memory>\n#include <string>\n",
+          "excerpt_sha256": "d32a9b68649f80df2a15f3f73b37bd7bf8e04b00f1f3b68bc34f2187eb805fcb"
+        }
+      ],
+      "expected": [],
+      "forbidden": [
+        "MXR-HEADER-001",
+        "MXR-HEADER-002",
+        "MXR-LIBRARY-002"
+      ],
+      "review_note": "Adjacent standard headers do not require a CUDA compatibility layer."
+    },
+    {
+      "id": "cuda-device-count",
+      "repository": "NVIDIA/cuda-samples",
+      "files": [
+        {
+          "path": "cpp/1_Utilities/deviceQuery/deviceQuery.cpp",
+          "source_blob_sha": "4d7da97bbf58e0154f14eba31f2e59811af348fb",
+          "source_lines": [
+            75,
+            75
+          ],
+          "excerpt": "    cudaError_t error_id    = cudaGetDeviceCount(&deviceCount);\n",
+          "excerpt_sha256": "a9ff675bcace948092e07f6b50f948e994eec8d7a6ae652ed304c0324f337196"
+        }
+      ],
+      "expected": [
+        {
+          "path": "cpp/1_Utilities/deviceQuery/deviceQuery.cpp",
+          "rule_id": "MXR-DEVICE-001",
+          "severity": "info"
+        }
+      ],
+      "forbidden": [
+        "MXR-WARP-001"
+      ],
+      "review_note": "A Runtime API call enumerates devices without fixing warp width."
+    },
+    {
+      "id": "cuda-runtime-error-name",
+      "repository": "NVIDIA/cuda-samples",
+      "files": [
+        {
+          "path": "Common/helper_cuda.h",
+          "source_blob_sha": "67f86e3376efe02e1dc0526202d29d46a6a82892",
+          "source_lines": [
+            54,
+            54
+          ],
+          "excerpt": "  return cudaGetErrorName(error);\n",
+          "excerpt_sha256": "5b1f6465b59dfa7131f04ae16a8fd3b093d66e6c375bad521d5b38459d142a4b"
+        }
+      ],
+      "expected": [],
+      "forbidden": [
+        "MXR-DEVICE-001",
+        "MXR-WARP-001"
+      ],
+      "review_note": "The error-name helper does not perform device enumeration."
+    },
+    {
+      "id": "cuda-nvrtc-header",
+      "repository": "NVIDIA/cuda-samples",
+      "files": [
+        {
+          "path": "Common/nvrtc_helper.h",
+          "source_blob_sha": "aab3c68174265c3657fd3ac0ac8da2c9ed8be8a6",
+          "source_lines": [
+            34,
+            34
+          ],
+          "excerpt": "#include <nvrtc.h>\n",
+          "excerpt_sha256": "0f29de77f251c687b6b133d624b860ba36195f99d52cb0408d2ee0a5c2155437"
+        }
+      ],
+      "expected": [
+        {
+          "path": "Common/nvrtc_helper.h",
+          "rule_id": "MXR-LIBRARY-002",
+          "severity": "warning"
+        }
+      ],
+      "forbidden": [
+        "MXR-HEADER-001",
+        "MXR-HEADER-002"
+      ],
+      "review_note": "The NVRTC header is evidence of runtime compilation support."
+    },
+    {
+      "id": "cuda-nvrtc-create-program",
+      "repository": "NVIDIA/cuda-samples",
+      "files": [
+        {
+          "path": "Common/nvrtc_helper.h",
+          "source_blob_sha": "aab3c68174265c3657fd3ac0ac8da2c9ed8be8a6",
+          "source_lines": [
+            150,
+            151
+          ],
+          "excerpt": "  NVRTC_SAFE_CALL(\"nvrtcCreateProgram\",\n                  nvrtcCreateProgram(&prog, memBlock, filename, 0, NULL, NULL));\n",
+          "excerpt_sha256": "614481c95be0dcc7e41946deed44f33f87dad35a2f62812f3f95c7de849da526"
+        }
+      ],
+      "expected": [
+        {
+          "path": "Common/nvrtc_helper.h",
+          "rule_id": "MXR-LIBRARY-002",
+          "severity": "warning"
+        }
+      ],
+      "forbidden": [
+        "MXR-PTX-001"
+      ],
+      "review_note": "The macro wraps creation of a runtime compilation program."
+    },
+    {
+      "id": "cuda-nvrtc-compile",
+      "repository": "NVIDIA/cuda-samples",
+      "files": [
+        {
+          "path": "Common/nvrtc_helper.h",
+          "source_blob_sha": "aab3c68174265c3657fd3ac0ac8da2c9ed8be8a6",
+          "source_lines": [
+            153,
+            153
+          ],
+          "excerpt": "  nvrtcResult res = nvrtcCompileProgram(prog, numCompileOptions, compileParams);\n",
+          "excerpt_sha256": "b603e657bda6950e8b24a012f2fa004d186bfb5d8dedd0d4e44ee5a6c810cec9"
+        }
+      ],
+      "expected": [
+        {
+          "path": "Common/nvrtc_helper.h",
+          "rule_id": "MXR-LIBRARY-002",
+          "severity": "warning"
+        }
+      ],
+      "forbidden": [
+        "MXR-PTX-001"
+      ],
+      "review_note": "The function call compiles source at runtime."
+    },
+    {
+      "id": "cuda-nvrtc-diagnostic-label",
+      "repository": "NVIDIA/cuda-samples",
+      "files": [
+        {
+          "path": "Common/nvrtc_helper.h",
+          "source_blob_sha": "aab3c68174265c3657fd3ac0ac8da2c9ed8be8a6",
+          "source_lines": [
+            171,
+            171
+          ],
+          "excerpt": "  NVRTC_SAFE_CALL(\"nvrtcCompileProgram\", res);\n",
+          "excerpt_sha256": "10f1bdf7bdc9ee648b999ff235c073f805a5b4ae0cba2e78d0e57c96453f1264"
+        }
+      ],
+      "expected": [],
+      "forbidden": [
+        "MXR-LIBRARY-002"
+      ],
+      "review_note": "The function name is used as a diagnostic label next to an existing result."
+    },
+    {
+      "id": "cuda-load-compiled-module",
+      "repository": "NVIDIA/cuda-samples",
+      "files": [
+        {
+          "path": "Common/nvrtc_helper.h",
+          "source_blob_sha": "aab3c68174265c3657fd3ac0ac8da2c9ed8be8a6",
+          "source_lines": [
+            206,
+            206
+          ],
+          "excerpt": "  checkCudaErrors(cuModuleLoadData(&module, cubin));\n",
+          "excerpt_sha256": "f4b14b3f707eac1fc36a7d5490ae8d857a1c7e69dbc7138733128617cb45da53"
+        }
+      ],
+      "expected": [],
+      "forbidden": [
+        "MXR-LIBRARY-002"
+      ],
+      "review_note": "Loading a compiled module is distinct from invoking the runtime compiler."
+    },
+    {
+      "id": "bitsandbytes-warp-shift",
+      "repository": "bitsandbytes-foundation/bitsandbytes",
+      "files": [
+        {
+          "path": "csrc/gemm_4bit_simt.cu",
+          "source_blob_sha": "d0f5354fba6ec8f466f7a390f80c56616042c4e6",
+          "source_lines": [
+            139,
+            139
+          ],
+          "excerpt": "    const int warp_id = threadIdx.x >> 5;\n",
+          "excerpt_sha256": "0c53039ceec06886fdac9f28d49f5ed4dd2fc0688eff62d1692d18c3eabd4ea5"
+        }
+      ],
+      "expected": [
+        {
+          "path": "csrc/gemm_4bit_simt.cu",
           "rule_id": "MXR-WARP-001",
           "severity": "blocker"
         }
@@ -136,34 +655,411 @@
       "forbidden": [
         "MXR-PTX-001"
       ],
-      "review_note": "Lane arithmetic assumes a 32-thread warp; a 64-wide wave would produce wrong results."
+      "review_note": "Shifting by five computes a 32-thread warp index."
     },
     {
-      "id": "causal-conv1d-hardcoded-arch",
-      "repository": "https://github.com/Dao-AILab/causal-conv1d",
-      "commit": "cd81f0413cad2fc1e6f17e785ac39f59aae690cd",
-      "path": "setup.py",
-      "source_blob_sha": "0bcdd8153f87461bd2051cb25c4a8db516e5e05b",
-      "source_lines": [
-        179,
-        180,
-        181,
-        182,
-        183,
-        184
+      "id": "bitsandbytes-width-parametrized",
+      "repository": "bitsandbytes-foundation/bitsandbytes",
+      "files": [
+        {
+          "path": "csrc/kernels.cu",
+          "source_blob_sha": "df0f093df449c6c50cebcfbbeb2c78d8378962b4",
+          "source_lines": [
+            1465,
+            1466
+          ],
+          "excerpt": "    const int warp_idx = threadIdx.x / BNB_WARP_SIZE;\n    const int warp_lane = threadIdx.x % BNB_WARP_SIZE;\n",
+          "excerpt_sha256": "3e91663ad338178e0795e2f350689b4df4829f9512c2ac1565ecf60c5f452ce9"
+        }
       ],
-      "excerpt": "        cc_flag.append(\"-gencode\")\n        cc_flag.append(\"arch=compute_75,code=sm_75\")\n        cc_flag.append(\"-gencode\")\n        cc_flag.append(\"arch=compute_80,code=sm_80\")\n        cc_flag.append(\"-gencode\")\n        cc_flag.append(\"arch=compute_87,code=sm_87\")\n",
+      "expected": [],
+      "forbidden": [
+        "MXR-WARP-001"
+      ],
+      "review_note": "The operator uses a named backend width rather than a literal 32."
+    },
+    {
+      "id": "bitsandbytes-lane-parametrized",
+      "repository": "bitsandbytes-foundation/bitsandbytes",
+      "files": [
+        {
+          "path": "csrc/kernels.cu",
+          "source_blob_sha": "df0f093df449c6c50cebcfbbeb2c78d8378962b4",
+          "source_lines": [
+            935,
+            935
+          ],
+          "excerpt": "    const int lane_id = threadIdx.x % LANES;\n",
+          "excerpt_sha256": "2c2c97743ba221e6b86f33dd01f48984bc4620b958ec8c82aeb20d21864089b7"
+        }
+      ],
+      "expected": [],
+      "forbidden": [
+        "MXR-WARP-001"
+      ],
+      "review_note": "The modulo divisor is a named constant whose value is absent from the excerpt."
+    },
+    {
+      "id": "bitsandbytes-unrelated-32",
+      "repository": "bitsandbytes-foundation/bitsandbytes",
+      "files": [
+        {
+          "path": "csrc/gemm_4bit_simt.cu",
+          "source_blob_sha": "d0f5354fba6ec8f466f7a390f80c56616042c4e6",
+          "source_lines": [
+            136,
+            136
+          ],
+          "excerpt": "    constexpr int K_STRIDE = 32 * NUM_VAL; // = 1024 K elements per outer step\n",
+          "excerpt_sha256": "12ec92f7d6eba8f62db00e6b1c0707bccdae2b820e00a9e29fd16c0e4e07bc55"
+        }
+      ],
+      "expected": [],
+      "forbidden": [
+        "MXR-WARP-001"
+      ],
+      "review_note": "A tile stride uses 32 for a separate purpose."
+    },
+    {
+      "id": "bitsandbytes-occupancy-ptx",
+      "repository": "bitsandbytes-foundation/bitsandbytes",
+      "files": [
+        {
+          "path": "csrc/gemm_4bit_simt.cu",
+          "source_blob_sha": "d0f5354fba6ec8f466f7a390f80c56616042c4e6",
+          "source_lines": [
+            407,
+            408
+          ],
+          "excerpt": "                        asm volatile(\n                            \"ld.global.ca.v4.u32 {%0,%1,%2,%3}, [%4];\\n\"\n",
+          "excerpt_sha256": "771052ee871e78a79697847f02e6cf7d6ffafbabc927ead67c2150440a012c6a"
+        }
+      ],
       "expected": [
         {
-          "rule_id": "MXR-ARCH-002",
-          "severity": "warning"
+          "path": "csrc/gemm_4bit_simt.cu",
+          "rule_id": "MXR-PTX-001",
+          "severity": "blocker"
         }
       ],
       "forbidden": [
-        "MXR-PTX-001",
         "MXR-WARP-001"
       ],
-      "review_note": "Build script pins NVIDIA compute capabilities instead of deriving the target from the toolchain."
+      "review_note": "The kernel contains a second target-specific assembler site."
+    },
+    {
+      "id": "causal-conv1d-hipcc-probe",
+      "repository": "Dao-AILab/causal-conv1d",
+      "files": [
+        {
+          "path": "setup.py",
+          "source_blob_sha": "0bcdd8153f87461bd2051cb25c4a8db516e5e05b",
+          "source_lines": [
+            79,
+            82
+          ],
+          "excerpt": "    hipcc_bin = \"hipcc\" if rocm_dir is None else os.path.join(rocm_dir, \"bin\", \"hipcc\")\n    try:\n        raw_output = subprocess.check_output(\n            [hipcc_bin, \"--version\"], universal_newlines=True\n",
+          "excerpt_sha256": "0b7e67e4eb742ab47475faacd5f70a2bbf7e9a540ccbd4f47ac3a4a11c091a94"
+        }
+      ],
+      "expected": [],
+      "forbidden": [
+        "MXR-TOOLCHAIN-001"
+      ],
+      "review_note": "A matching subprocess shape selects the HIP compiler."
+    },
+    {
+      "id": "causal-conv1d-nvcc-warning-comment",
+      "repository": "Dao-AILab/causal-conv1d",
+      "files": [
+        {
+          "path": "setup.py",
+          "source_blob_sha": "0bcdd8153f87461bd2051cb25c4a8db516e5e05b",
+          "source_lines": [
+            120,
+            120
+          ],
+          "excerpt": "    # warn instead of error because user could be downloading prebuilt wheels, so nvcc won't be necessary\n",
+          "excerpt_sha256": "0daae5aa525a54dbf5c3366e173c67c288a601b1ad0647908846c735a3ce8eed"
+        }
+      ],
+      "expected": [],
+      "forbidden": [
+        "MXR-TOOLCHAIN-001"
+      ],
+      "review_note": "The comment discusses the compiler without a command match."
+    },
+    {
+      "id": "causal-conv1d-sm120",
+      "repository": "Dao-AILab/causal-conv1d",
+      "files": [
+        {
+          "path": "setup.py",
+          "source_blob_sha": "0bcdd8153f87461bd2051cb25c4a8db516e5e05b",
+          "source_lines": [
+            191,
+            192
+          ],
+          "excerpt": "            cc_flag.append(\"-gencode\")\n            cc_flag.append(\"arch=compute_120,code=sm_120\")\n",
+          "excerpt_sha256": "01519b5334f922fb0fb086513fedc03af7afba2c6966eeffed543ad3ffc8c1fd"
+        }
+      ],
+      "expected": [
+        {
+          "path": "setup.py",
+          "rule_id": "MXR-ARCH-002",
+          "severity": "warning",
+          "count": 2
+        }
+      ],
+      "forbidden": [
+        "MXR-TOOLCHAIN-001"
+      ],
+      "review_note": "A three-digit SM target must also be recognized."
+    },
+    {
+      "id": "triton-inline-ptx-test",
+      "repository": "triton-lang/triton",
+      "files": [
+        {
+          "path": "python/test/unit/language/test_core.py",
+          "source_blob_sha": "16905dbbc8511975d2e9dba6350bdb89bbe657a3",
+          "source_lines": [
+            5398,
+            5399
+          ],
+          "excerpt": "        z = tl.inline_asm_elementwise(\"shf.l.wrap.b32 $0, $1, $2, $3;\", \"=r,r, r, r\", [x, y, s], dtype=tl.int32,\n                                      is_pure=True, pack=1)\n",
+          "excerpt_sha256": "b063a574dcb8ffb916d5d786c7cca4db8005475aa09e24ad0f2e5ef436de7ed5"
+        }
+      ],
+      "expected": [
+        {
+          "path": "python/test/unit/language/test_core.py",
+          "rule_id": "MXR-PTX-002",
+          "severity": "warning",
+          "count": 1
+        }
+      ],
+      "final": [
+        {
+          "path": "python/test/unit/language/test_core.py",
+          "rule_id": "MXR-PTX-002",
+          "severity": "info",
+          "count": 1
+        }
+      ],
+      "forbidden": [
+        "MXR-PTX-001"
+      ],
+      "review_note": "The inline PTX call is a warning before test-path context and informational in the report."
+    },
+    {
+      "id": "triton-pointer-assembly-test",
+      "repository": "triton-lang/triton",
+      "files": [
+        {
+          "path": "python/test/unit/language/test_core.py",
+          "source_blob_sha": "16905dbbc8511975d2e9dba6350bdb89bbe657a3",
+          "source_lines": [
+            5452,
+            5454
+          ],
+          "excerpt": "        tl.inline_asm_elementwise(\n            \"ld.global.b8 $0, [$1]; \\\n                                   shl.b32 $0, $0, 3; \\\n",
+          "excerpt_sha256": "99301cc189a89456f0fe6e849c8fc87b1f182b87659a70b0bea28d66942f609f"
+        }
+      ],
+      "expected": [
+        {
+          "path": "python/test/unit/language/test_core.py",
+          "rule_id": "MXR-PTX-002",
+          "severity": "warning",
+          "count": 1
+        }
+      ],
+      "final": [
+        {
+          "path": "python/test/unit/language/test_core.py",
+          "rule_id": "MXR-PTX-002",
+          "severity": "info",
+          "count": 1
+        }
+      ],
+      "forbidden": [
+        "MXR-PTX-001"
+      ],
+      "review_note": "The pointer variant also uses the inline assembly API in a test path."
+    },
+    {
+      "id": "triton-softmax-load",
+      "repository": "triton-lang/triton",
+      "files": [
+        {
+          "path": "python/tutorials/02-fused-softmax.py",
+          "source_blob_sha": "0d3e80d1392a019502665c3bfcd86f30ebcdea45",
+          "source_lines": [
+            99,
+            101
+          ],
+          "excerpt": "        row = tl.load(input_ptrs, mask=mask, other=-float('inf'))\n        # Subtract maximum for numerical stability\n        row_minus_max = row - tl.max(row, axis=0)\n",
+          "excerpt_sha256": "0d75b91f350a7eb2a4104df1d549a50763fd0fc0a228bd6a07f782784ae474d0"
+        }
+      ],
+      "expected": [],
+      "forbidden": [
+        "MXR-PTX-001",
+        "MXR-PTX-002"
+      ],
+      "review_note": "A tile load and reduction use regular Triton operations."
+    },
+    {
+      "id": "triton-softmax-store",
+      "repository": "triton-lang/triton",
+      "files": [
+        {
+          "path": "python/tutorials/02-fused-softmax.py",
+          "source_blob_sha": "0d3e80d1392a019502665c3bfcd86f30ebcdea45",
+          "source_lines": [
+            109,
+            109
+          ],
+          "excerpt": "        tl.store(output_ptrs, softmax_output, mask=mask)\n",
+          "excerpt_sha256": "b179c328d16d95eba6226463d068789c67fc65300dbb74bb9acec484c032e816"
+        }
+      ],
+      "expected": [],
+      "forbidden": [
+        "MXR-PTX-002"
+      ],
+      "review_note": "A masked store does not embed assembly."
+    },
+    {
+      "id": "context-cu-bridge",
+      "files": [
+        {
+          "path": "Makefile",
+          "excerpt": "NVCC = nvcc\n",
+          "excerpt_sha256": "2c00f8287689ee28fc4a56516fc0e90fd893c97aac6d9d40853ae5d39fc46ee0"
+        },
+        {
+          "path": "build.sh",
+          "excerpt": "make_maca all\n",
+          "excerpt_sha256": "d784ab42ee20d782e940517b311dd6a514bd2939c8fb812ca5fe5acc89d37b4a"
+        },
+        {
+          "path": "build.py",
+          "excerpt": "subprocess.run(['nvcc', '-V'])\n",
+          "excerpt_sha256": "cfb245a7128e65e3ee5c7af8e9762b24590b9c2e9f3f8c93d775396080bf45b1"
+        },
+        {
+          "path": "tests/probe.cu",
+          "excerpt": "asm(\"mov.u32 %0, %1;\");\n",
+          "excerpt_sha256": "0349590c467e661178a5429af5465d48cfb037d064c28260684ebdd44c033bd0"
+        }
+      ],
+      "expected": [
+        {
+          "path": "Makefile",
+          "rule_id": "MXR-TOOLCHAIN-001",
+          "severity": "blocker",
+          "count": 1
+        },
+        {
+          "path": "build.sh",
+          "rule_id": "MXR-TOOLCHAIN-002",
+          "severity": "info",
+          "count": 1
+        },
+        {
+          "path": "build.py",
+          "rule_id": "MXR-TOOLCHAIN-001",
+          "severity": "blocker",
+          "count": 1
+        },
+        {
+          "path": "tests/probe.cu",
+          "rule_id": "MXR-PTX-001",
+          "severity": "blocker",
+          "count": 1
+        }
+      ],
+      "final": [
+        {
+          "path": "Makefile",
+          "rule_id": "MXR-TOOLCHAIN-001",
+          "severity": "warning",
+          "count": 1
+        },
+        {
+          "path": "build.sh",
+          "rule_id": "MXR-TOOLCHAIN-002",
+          "severity": "info",
+          "count": 1
+        },
+        {
+          "path": "build.py",
+          "rule_id": "MXR-TOOLCHAIN-001",
+          "severity": "blocker",
+          "count": 1
+        },
+        {
+          "path": "tests/probe.cu",
+          "rule_id": "MXR-PTX-001",
+          "severity": "info",
+          "count": 1
+        }
+      ],
+      "warnings": [
+        "PATH_CONTEXT_DEMOTION",
+        "TOOLCHAIN_CU_BRIDGE_DOWNGRADE"
+      ],
+      "forbidden": [],
+      "review_note": "A project-level cu-bridge marker adjusts build declarations. The Python subprocess and test path exercise distinct policies."
+    },
+    {
+      "id": "context-mixed-occurrences",
+      "files": [
+        {
+          "path": "setup.py",
+          "excerpt": "\"\"\"Example only:\nsubprocess.run([\"nvcc\", \"-V\"])\n\"\"\"\n# subprocess.run([\"nvcc\", \"-V\"])\nsubprocess.run([\"nvcc\", \"-V\"])\n",
+          "excerpt_sha256": "a88597541bef74e94ba50cc327e8685808cdd8a7bc0001ade10ef4303059850f"
+        },
+        {
+          "path": "CMakeLists.txt",
+          "excerpt": "#[=[\nfind_package(CUDAToolkit REQUIRED)\n]=]\nfind_package(CUDAToolkit REQUIRED)\n",
+          "excerpt_sha256": "cb62b42ffe822ce74139ca404cb0673d868d4bb9cdefdb8631f53758fbe383a0"
+        }
+      ],
+      "expected": [
+        {
+          "path": "setup.py",
+          "rule_id": "MXR-TOOLCHAIN-001",
+          "severity": "blocker",
+          "count": 1
+        },
+        {
+          "path": "setup.py",
+          "rule_id": "MXR-TOOLCHAIN-001",
+          "severity": "info",
+          "count": 2
+        },
+        {
+          "path": "CMakeLists.txt",
+          "rule_id": "MXR-CMAKE-002",
+          "severity": "info",
+          "count": 1
+        },
+        {
+          "path": "CMakeLists.txt",
+          "rule_id": "MXR-CMAKE-002",
+          "severity": "warning",
+          "count": 1
+        }
+      ],
+      "warnings": [
+        "COMMENT_DEMOTION"
+      ],
+      "forbidden": [],
+      "review_note": "Comment and docstring signals retain their locations and never add to executable occurrence counts."
     }
   ]
 }

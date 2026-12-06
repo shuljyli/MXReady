@@ -1,7 +1,7 @@
 # MXReady
 
 [![CI](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml/badge.svg)](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.0.2-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 
@@ -28,7 +28,7 @@ means nothing obvious was found; the real answer comes from running it on a Meta
 - Accepts public HTTPS repositories on GitHub and Gitee, optionally at a branch, tag or
   40-character commit;
 - Scans Python, C/C++, CUDA, CMake, Shell, TOML, YAML and other text files;
-- Ships **35 rules** (`MXR-*`); every finding carries file path, line numbers, the matched snippet,
+- Ships **37 rules** (`MXR-*`); every finding carries file path, line numbers, the matched snippet,
   a recommendation and a primary-source reference;
 - Hits in tests, examples and documentation only count as hints: they still appear in the report,
   but they do not get the whole project judged as blocked;
@@ -104,7 +104,7 @@ regenerate the interface contracts.
 | Capability | Status | How it is verified |
 | --- | --- | --- |
 | Static scan of public repositories (GitHub / Gitee, optionally at a branch, tag or 40-character commit) | Available | End-to-end tests + example reports |
-| 35 `MXR-*` rules | Available | Each rule has a positive and a similar negative fixture |
+| 37 `MXR-*` rules | Available | Each rule has a positive and a similar negative fixture |
 | Report output: JSON / Markdown / HTML / SVG badge | Available | Contract tests + `generate_contracts.py --check` |
 | Migration progress dashboard (cross-repository aggregation, blocker trends) | Available | Backend aggregation tests + Vitest |
 | Verification bundle and stdlib-only runner | Available | Installer regression + security boundary tests |
@@ -141,7 +141,7 @@ runner job.
 
 ## Installation and startup
 
-The current source version is **1.0.2**. Check GitHub Releases and PyPI for available artifacts,
+The current source version is **1.1.0**. Check GitHub Releases and PyPI for available artifacts,
 and verify the version and checksums when installing.
 
 Regular users can just install the UI-enabled release bundle: no Node.js, no PyTorch and no GPU
@@ -150,11 +150,11 @@ pre-installed; the first install downloads Python dependencies from the network 
 
 | Platform | Artifact | After extracting, run in the bundle directory |
 | --- | --- | --- |
-| Windows 10/11 | `mxready-1.0.2-windows.zip` | PowerShell: `.\install.ps1`, then `.\start.ps1` |
-| Linux | `mxready-1.0.2-linux.zip` | `bash install.sh`, then `bash start.sh` |
-| macOS (Apple Silicon / Intel) | `mxready-1.0.2-macos.zip` | `bash install.sh`, then `bash start.sh` |
+| Windows 10/11 | `mxready-1.1.0-windows.zip` | PowerShell: `.\install.ps1`, then `.\start.ps1` |
+| Linux | `mxready-1.1.0-linux.zip` | `bash install.sh`, then `bash start.sh` |
+| macOS (Apple Silicon / Intel) | `mxready-1.1.0-macos.zip` | `bash install.sh`, then `bash start.sh` |
 | Managed Python environment | `mxready` on PyPI | `python -m pip install mxready`, then `mxready-serve` |
-| Existing Python environment | `mxready-1.0.2-py3-none-any.whl` | in a dedicated venv: `python -m pip install <wheel path>`, then `mxready-serve` |
+| Existing Python environment | `mxready-1.1.0-py3-none-any.whl` | in a dedicated venv: `python -m pip install <wheel path>`, then `mxready-serve` |
 
 After starting, open <http://127.0.0.1:8000>; press `Ctrl+C` in the terminal to stop the service.
 The ZIPs are Python application bundles: they do not bundle Python or Git, and they are not native

@@ -248,13 +248,15 @@ class ComparisonScreen(ModalScreen[None]):
         pages = max(1, (len(items) + 4) // 5)
         self.page = max(1, min(self.page, pages))
         write(f"\n{self.GROUPS[self.group]} · {len(items)} 项")
-        changes = {(c.after.rule_id, c.after.relative_path): c for c in diff.changes}
+        changes = {
+            (c.after.rule_id, c.after.relative_path, c.after.severity): c for c in diff.changes
+        }
         for item in items[(self.page - 1) * 5 : self.page * 5]:
             write(
                 f"\n{item.rule_id} {item.title[:200]}\n{item.relative_path}:{item.line_start}\n"
                 f"{item.severity.value} ×{item.count}"
             )
-            change = changes.get((item.rule_id, item.relative_path))
+            change = changes.get((item.rule_id, item.relative_path, item.severity))
             if change and self.group >= 3:
                 write(
                     f"原先 {change.before.severity.value} ×{change.before.count} → "

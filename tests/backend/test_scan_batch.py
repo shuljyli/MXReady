@@ -98,6 +98,7 @@ def _fake_scan_one(
         work_dir: Path,
         requested_ref: str | None,
         pin_output_to_commit: bool = False,
+        analyzer_factory=None,
     ):
         name = repository_url.rsplit("/", 1)[-1]
         if name in failures:

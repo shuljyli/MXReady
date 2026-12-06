@@ -64,6 +64,18 @@ def _path_warnings(report) -> list[str]:
     ]
 
 
+def test_vendored_toolchain_does_not_change_project_blockers(tmp_path):
+    _write(tmp_path, "Makefile", "NVCC = nvcc\n")
+    _write(tmp_path, "third_party/dep/build.sh", "make_maca build\n")
+    _write(tmp_path, "3rdparty/other/kernel.hxx", _PTX_KERNEL)
+
+    report = _scan(tmp_path)
+
+    assert _severities(report, "MXR-TOOLCHAIN-001") == {"Makefile": Severity.BLOCKER}
+    assert _severities(report, "MXR-PTX-001") == {"3rdparty/other/kernel.hxx": Severity.BLOCKER}
+    assert "TOOLCHAIN_CU_BRIDGE_DOWNGRADE" not in {w.code for w in report.analysis_warnings}
+
+
 @pytest.mark.parametrize(
     ("relative_path", "expected"),
     [
@@ -80,6 +92,10 @@ def _path_warnings(report) -> list[str]:
         ("examples/kernel.cu", PathRole.EXAMPLE),
         ("samples/kernel.cu", PathRole.EXAMPLE),
         ("docs/snippets/kernel.cu", PathRole.DOC),
+        ("third_party/dependency/kernel.cu", PathRole.VENDORED),
+        ("3rdparty/dep/kernel.cu", PathRole.VENDORED),
+        ("external/dependency/tests/kernel.cu", PathRole.TEST),
+        ("external/dependency/test_kernel.cu", PathRole.TEST),
         # 子串不算：只有完整路径段才参与判定
         ("contest/kernel.cu", PathRole.SOURCE),
         ("attestation/kernel.cu", PathRole.SOURCE),

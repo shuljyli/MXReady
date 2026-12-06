@@ -24,6 +24,7 @@ void copy_data(float* out, float* in) {
 
 #include <thrust/device_vector.h>
 #include <cub/device/device_reduce.cuh>
+#include <nvrtc.h>
 
 __device__ float mxready_warp_lane(float* values) {
     int lane = threadIdx.x % 32;

@@ -1,7 +1,7 @@
 # MXReady
 
 [![CI](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml/badge.svg)](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.0.2-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 
@@ -29,7 +29,7 @@ auf einer MetaX-Maschine.
 - Akzeptiert öffentliche HTTPS-Repositories auf GitHub und Gitee, wahlweise bei einem Branch, Tag oder
   40-stelligem Commit;
 - Durchsucht Python-, C/C++-, CUDA-, CMake-, Shell-, TOML-, YAML- und weitere Textdateien;
-- Enthält **35 Regeln** (`MXR-*`); jeder Fund enthält Dateipfad, Zeilennummern, den getroffenen Codeausschnitt,
+- Enthält **37 Regeln** (`MXR-*`); jeder Fund enthält Dateipfad, Zeilennummern, den getroffenen Codeausschnitt,
   eine Empfehlung und eine Referenz auf die Primärquelle;
 - Treffer in Tests, Beispielen und Dokumentation zählen nur als Hinweise: Sie erscheinen weiterhin im Bericht,
   lassen das gesamte Projekt aber nicht als blockiert bewerten;
@@ -106,7 +106,7 @@ erzeugt `make contracts` die Schnittstellenverträge neu.
 | Fähigkeit | Status | Wie es verifiziert wird |
 | --- | --- | --- |
 | Statischer Scan öffentlicher Repositories (GitHub / Gitee, wahlweise bei Branch, Tag oder 40-stelligem Commit) | Verfügbar | End-to-End-Tests + Beispielberichte |
-| 35 `MXR-*`-Regeln | Verfügbar | Jede Regel hat ein positives und ein ähnliches negatives Fixture |
+| 37 `MXR-*`-Regeln | Verfügbar | Jede Regel hat ein positives und ein ähnliches negatives Fixture |
 | Berichtsausgabe: JSON / Markdown / HTML / SVG-Badge | Verfügbar | Vertragstests + `generate_contracts.py --check` |
 | Migrationsfortschritts-Dashboard (reposübergreifende Aggregation, Blocker-Trends) | Verfügbar | Backend-Aggregationstests + Vitest |
 | Verifizierungspaket und Runner nur mit Standardbibliothek | Verfügbar | Installer-Regression + Sicherheits-Grenztests |
@@ -149,11 +149,11 @@ vorinstalliert sein; die erste Installation lädt Python-Abhängigkeiten standar
 
 | Plattform | Paket | Nach dem Entpacken im Paketverzeichnis ausführen |
 | --- | --- | --- |
-| Windows 10/11 | `mxready-1.0.2-windows.zip` | PowerShell: `.\install.ps1`, dann `.\start.ps1` |
-| Linux | `mxready-1.0.2-linux.zip` | `bash install.sh`, dann `bash start.sh` |
-| macOS (Apple Silicon / Intel) | `mxready-1.0.2-macos.zip` | `bash install.sh`, dann `bash start.sh` |
+| Windows 10/11 | `mxready-1.1.0-windows.zip` | PowerShell: `.\install.ps1`, dann `.\start.ps1` |
+| Linux | `mxready-1.1.0-linux.zip` | `bash install.sh`, dann `bash start.sh` |
+| macOS (Apple Silicon / Intel) | `mxready-1.1.0-macos.zip` | `bash install.sh`, dann `bash start.sh` |
 | Eigenverwaltete Python-Umgebung | `mxready` auf PyPI | `python -m pip install mxready`, dann `mxready-serve` |
-| Vorhandene Python-Umgebung | `mxready-1.0.2-py3-none-any.whl` | in einer eigenen venv: `python -m pip install <wheel-Pfad>`, dann `mxready-serve` |
+| Vorhandene Python-Umgebung | `mxready-1.1.0-py3-none-any.whl` | in einer eigenen venv: `python -m pip install <wheel-Pfad>`, dann `mxready-serve` |
 
 Öffnen Sie nach dem Start <http://127.0.0.1:8000>; im Terminal beendet `Ctrl+C` den Dienst. Die ZIPs sind
 Python-Anwendungspakete: Sie enthalten weder Python noch Git und sind keine nativen EXE-/DMG-Pakete oder

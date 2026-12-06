@@ -12,8 +12,39 @@ from mxready.models import (
     StaticStatus,
     VerificationStatus,
 )
+from mxready.reporting.comparison import compare_reports, new_blockers
 from mxready.scanning.analyzer import ScanAnalyzer, _aggregate_findings
 from mxready.scanning.rule_loader import load_rule_catalog
+
+
+def test_documentation_does_not_inflate_nvcc_blockers_or_break_comparison(tmp_path):
+    analyzer = ScanAnalyzer(load_rule_catalog(Path("src/mxready/resources/rules/v1")))
+
+    def scan(text):
+        (tmp_path / "build.py").write_text(text, encoding="utf-8")
+        return analyzer.analyze(
+            tmp_path,
+            repository_url="https://github.com/example/project",
+            commit="e" * 40,
+            scan_id=uuid4(),
+            stage_callback=lambda _: None,
+        )
+
+    command = 'subprocess.run(["nvcc", "-V"])\n'
+    baseline = scan(command)
+    current = scan('"""Example\n' + command + '"""\n# ' + command + command)
+    blocker, info = [f for f in current.findings if f.rule_id == "MXR-TOOLCHAIN-001"]
+    assert (blocker.severity, blocker.count, blocker.line_start, blocker.line_end) == (
+        Severity.BLOCKER,
+        1,
+        5,
+        5,
+    )
+    assert (info.severity, info.count, info.line_start, info.line_end) == (Severity.INFO, 2, 2, 4)
+    assert "文档字符串" in info.message and "注释" in info.message
+    assert any(w.code == "COMMENT_DEMOTION" for w in current.analysis_warnings)
+    assert new_blockers(baseline, current) == new_blockers(current, baseline) == []
+    assert compare_reports(baseline, current).added == (info,)
 
 
 def test_analyzer_builds_report_and_migration_checklist() -> None:

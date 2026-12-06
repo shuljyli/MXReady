@@ -15,6 +15,29 @@
     "expected": {"added":0,"removed":0,"retained":1,"severity":1,"count":1,"conditions_changed":false}
   },
   {
+    "name": "same file gets an informational hit without changing its blocker",
+    "before": [{"rule_id":"MXR-TOOLCHAIN-001","relative_path":"setup.py","severity":"blocker","count":1,"line_start":1}],
+    "after": [
+      {"rule_id":"MXR-TOOLCHAIN-001","relative_path":"setup.py","severity":"blocker","count":1,"line_start":5},
+      {"rule_id":"MXR-TOOLCHAIN-001","relative_path":"setup.py","severity":"info","count":2,"line_start":2}
+    ],
+    "conditions_before": {}, "conditions_after": {},
+    "expected": {"added":1,"removed":0,"retained":1,"severity":0,"count":0,"conditions_changed":false}
+  },
+  {
+    "name": "independent count changes within one rule and file",
+    "before": [
+      {"rule_id":"MXR-TOOLCHAIN-001","relative_path":"setup.py","severity":"blocker","count":1,"line_start":3},
+      {"rule_id":"MXR-TOOLCHAIN-001","relative_path":"setup.py","severity":"info","count":2,"line_start":1}
+    ],
+    "after": [
+      {"rule_id":"MXR-TOOLCHAIN-001","relative_path":"setup.py","severity":"blocker","count":2,"line_start":3},
+      {"rule_id":"MXR-TOOLCHAIN-001","relative_path":"setup.py","severity":"info","count":1,"line_start":1}
+    ],
+    "conditions_before": {}, "conditions_after": {},
+    "expected": {"added":0,"removed":0,"retained":2,"severity":0,"count":2,"conditions_changed":false}
+  },
+  {
     "name": "case sensitive paths and different conditions",
     "before": [{"rule_id":"MXR-WARP-001","relative_path":"Kernel.cu","severity":"info","count":1,"line_start":1}],
     "after": [{"rule_id":"MXR-WARP-001","relative_path":"kernel.cu","severity":"warning","count":2,"line_start":1}],
