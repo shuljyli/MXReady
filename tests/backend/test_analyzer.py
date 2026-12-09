@@ -98,6 +98,137 @@ def test_documentation_does_not_inflate_nvcc_blockers_or_break_comparison(tmp_pa
             "out = flash_attn.flash_attn_func(q, k, v)\n",
             [],
         ),
+        (
+            "import flash_attn as attention\n"
+            "import flash_attn as backend\n"
+            "backend.flash_attn_func = other_op\n"
+            "out = attention.flash_attn_func(q, k, v)\n"
+            "packed = attention.flash_attn_qkvpacked_func(qkv)\n",
+            [("MXR-ATTENTION-002", 5, False)],
+        ),
+        (
+            "import flash_attn as attention\n"
+            "import flash_attn as backend\n"
+            "out = attention.flash_attn_func(q, k, v)\n"
+            "backend.flash_attn_func = other_op\n"
+            "later = attention.flash_attn_func(q, k, v)\n",
+            [("MXR-ATTENTION-001", 3, True)],
+        ),
+        (
+            "import flash_attn as attention\n"
+            "import flash_attn as backend\n"
+            "if use_fallback:\n"
+            "    backend.flash_attn_func = other_op\n"
+            "out = attention.flash_attn_func(q, k, v)\n",
+            [("MXR-ATTENTION-002", 5, False)],
+        ),
+        (
+            "import flash_attn as attention\n"
+            "attention.flash_attn_func = wrap(attention.flash_attn_func(q, k, v))\n",
+            [("MXR-ATTENTION-001", 2, True)],
+        ),
+        (
+            "import flash_attn as backend\n"
+            "from flash_attn import flash_attn_func as original\n"
+            "backend.flash_attn_func = other_op\n"
+            "from flash_attn import flash_attn_func as replaced\n"
+            "out = original(q, k, v)\n"
+            "later = replaced(q, k, v)\n",
+            [("MXR-ATTENTION-001", 5, True)],
+        ),
+        (
+            "import flash_attn as backend\n"
+            "from flash_attn import flash_attn_interface as original\n"
+            "backend.flash_attn_interface = other_module\n"
+            "out = original.flash_attn_func(q, k, v)\n"
+            "later = backend.flash_attn_interface.flash_attn_func(q, k, v)\n",
+            [("MXR-ATTENTION-001", 4, True)],
+        ),
+        (
+            "def apply(q, k, v):\n"
+            "    return attention(q, k, v)\n"
+            "from flash_attn import flash_attn_func as attention\n"
+            "apply(q, k, v)\n",
+            [("MXR-ATTENTION-002", 2, False)],
+        ),
+        (
+            "def apply(q, k, v):\n"
+            "    out = attention(q, k, v)\n"
+            "    from flash_attn import flash_attn_func as attention\n"
+            "    return out\n",
+            [],
+        ),
+        (
+            "def apply(q, k, v):\n"
+            "    from flash_attn import flash_attn_func as attention\n"
+            "    return attention(q, k, v)\n"
+            "out = attention(q, k, v)\n",
+            [("MXR-ATTENTION-001", 3, True)],
+        ),
+        (
+            "try:\n"
+            "    from flash_attn import flash_attn_func as attention\n"
+            "except ImportError:\n"
+            "    attention = None\n"
+            "if attention is not None:\n"
+            "    out = attention(q, k, v)\n",
+            [("MXR-ATTENTION-002", 6, False)],
+        ),
+        (
+            "if use_varlen:\n"
+            "    from flash_attn import flash_attn_varlen_func as attention\n"
+            "else:\n"
+            "    from flash_attn.flash_attn_interface import flash_attn_func as attention\n"
+            "out = attention(q, k, v, **options)\n",
+            [("MXR-ATTENTION-002", 5, False)],
+        ),
+        # Guarded local import followed by a nested wrapper, adapted from attention-gym.
+        # https://github.com/meta-pytorch/attention-gym/blob/fe3e3899f7e083039979f392f70625ea40bd951c/benchmarks/flex_perf.py#L1045-L1056
+        (
+            "def build():\n"
+            "    try:\n"
+            "        from flash_attn import flash_attn_with_kvcache\n"
+            "    except ImportError:\n"
+            "        raise\n"
+            "    def wrapper(query, key, value, **options):\n"
+            "        return flash_attn_with_kvcache(query, k_cache=key, v_cache=value, **options)\n"
+            "    return wrapper\n",
+            [("MXR-ATTENTION-002", 7, False)],
+        ),
+        (
+            "from flash_attn import flash_attn_func as attention\n"
+            "def other(attention):\n"
+            "    return attention(q, k, v)\n"
+            "def apply(q, k, v):\n"
+            "    return attention(q, k, v)\n",
+            [("MXR-ATTENTION-001", 5, True)],
+        ),
+        (
+            "out = attention(q, k, v)\nfrom flash_attn import flash_attn_func as attention\n",
+            [],
+        ),
+        (
+            "from flash_attn import flash_attn_func as attention\n"
+            "class Layer:\n"
+            "    attention = other_op\n"
+            "    def forward(self, q, k, v):\n"
+            "        return attention(q, k, v)\n",
+            [("MXR-ATTENTION-001", 5, True)],
+        ),
+        (
+            "from flash_attn import flash_attn_func as attention\n"
+            "result = [attention(q, k, v) for attention in ops]\n"
+            "out = attention(q, k, v)\n",
+            [("MXR-ATTENTION-001", 3, True)],
+        ),
+        (
+            "from flash_attn import flash_attn_func as attention\n"
+            "def configure():\n"
+            "    global attention\n"
+            "    attention = other_op\n"
+            "out = attention(q, k, v)\n",
+            [],
+        ),
     ],
 )
 def test_flash_attention_guidance_uses_call_sites(

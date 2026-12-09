@@ -10,7 +10,7 @@
 - 远程验证 runner 可选记录本地补丁、wheel 与获批项目命令中实际导入的模块来源。
   Web 验证历史展示摘要匹配、冲突、无法比对及未采集状态，继续读取旧版验证结果。
 - 规则定义与扫描发现新增可选结构化字段 `compatible_alternatives`（`CompatibleAlternative`），针对 `flash-attn`、`xformers`、`bitsandbytes`、`tensorrt`、`apex`、`torch.distributed` NCCL、CUDA 数学库头文件、warp 宽度/内建函数与内联 PTX 等高频项提供跨 NVIDIA CUDA 与沐曦 MXMACA 的通用兼容算子推荐及适用条件与验证提示；同步覆盖 JSON、Markdown、HTML、SARIF 报告、MCP 工具、TUI 与 Web 前端展示，并保持旧报告兼容读取。
-- 内置规则集升级为 v6。FlashAttention 的依赖声明保留原有警告。静态解析能定位的
+- 内置规则集升级为 v8。FlashAttention 的依赖声明保留原有警告。静态解析能定位的
   常规调用、变长与打包调用、缓存调用和需复核的参数，分别给出带源码位置的提示。
   Web 报告和规则库支持按候选算子名称搜索。
 - 10 条规则通过 `compatible_alternatives` 提供迁移候选、适用条件、
@@ -25,6 +25,8 @@
 
 ### Fixed
 
+- FlashAttention 调用按作用域识别，覆盖函数内导入和条件回退。改写模块成员时保留已发生的调用，
+  将不确定的绑定送入人工复核。
 - 本地扫描核对实际分析文件的 Git 来源。未跟踪的源码和扫描范围内缺少已跟踪文件的稀疏检出使用工作区来源。
   `--require-clean-source` 要求当前报告和基线均为干净提交来源。CI 示例另行拒绝分析文件数为零的报告。
 

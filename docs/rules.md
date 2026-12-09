@@ -6,7 +6,7 @@
 
 ```yaml
 schema_version: "1.0"
-ruleset_version: "6"
+ruleset_version: "8"
 rule_files:
   - core.yml
 ```
@@ -145,10 +145,18 @@ rule_files:
 - `uses_torch_cpp_extension_load`
 - `uses_torch_cuda_extension`
 
-其中被内置规则直接消费的是 `imports_apex`、`imports_tensorrt`、`uses_cmake_cuda_language`、
+其中被内置规则直接消费的是 `calls_flash_attention_standard`、`calls_flash_attention_review`、
+`imports_apex`、`imports_tensorrt`、`uses_cmake_cuda_language`、
 `uses_cu_bridge_toolchain`、`uses_torch_cpp_extension_load`、`uses_torch_cuda_extension`。
 其余事实属于**扩展点**：`MXREADY_EXTRA_RULES_DIR` 指向的自定义规则可以直接引用它们，
 不要求内置规则消费——但新增事实仍必须先在 `facts.py` 中实现保守的静态提取并补独立测试。
+
+FlashAttention 调用按 Python 作用域查找显式绝对导入，函数内导入和外层可见导入均可定位。
+能确认绑定和参数形式的常规调用给出 SDPA 候选。条件导入、条件回退、专用接口或未解析参数
+给出人工复核提示。外层导入写在函数定义之后时，按可能的运行时绑定给出复核提示。
+对同一模块成员的显式改写会影响经不同模块别名访问的调用。能确认执行顺序时保留改写前的调用和直接导入，
+条件改写或不同执行作用域之间无法确认的顺序进入人工复核。
+被同作用域的确定性赋值遮蔽或来源无法定位的名称会跳过调用点识别。
 
 `uses_cu_bridge_toolchain` 的证据面限定在构建与部署文件（`Makefile` / `*.mk` / `*.sh` /
 `*.py` / `*.cmake` / `CMakeLists.txt` / `Dockerfile`），标记来自 cu-bridge 用户手册列出的
