@@ -6,7 +6,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from contextlib import ExitStack
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from mxready import __version__
@@ -21,6 +21,7 @@ from mxready.reporting.terminal import print_terminal
 from mxready.reporting.terminal import terminal_summary as _terminal_summary
 from mxready.repository.identity import parse_repository_url
 from mxready.scanning.analyzer import ScanAnalyzer
+from mxready.scanning.indexer import FileIndex, is_candidate_path
 from mxready.scanning.rule_loader import load_rule_catalog
 
 _COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}$")
@@ -36,9 +37,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = _build_parser().parse_args(argv)
     try:
         baseline = _load_baseline(arguments.baseline, fail_on=arguments.fail_on)
+        if arguments.require_clean_source and baseline is not None:
+            _require_clean_source(baseline, "Baseline")
         repository_root = _local_repository(arguments.local_path)
         commit = _commit_sha(arguments.commit or _detect_commit(repository_root))
         source = _source_state(repository_root, commit)
+        tracked_entries = (
+            _tracked_index_entries(repository_root) if source.kind == "git-commit" else None
+        )
         identity = parse_repository_url(
             arguments.repo_url or _detect_repository_url(repository_root)
         )
@@ -55,11 +61,30 @@ def main(argv: Sequence[str] | None = None) -> int:
             commit=commit,
             scan_id=uuid4(),
             stage_callback=lambda status: None,
-            source=source,
+            source=lambda index: _indexed_source(
+                repository_root,
+                source,
+                index,
+                tracked_entries,
+                require_clean=arguments.require_clean_source,
+            ),
         )
         if _source_state(repository_root, commit) != source:
             raise ValueError("Local HEAD or worktree state changed during the scan; retry it")
-        if source.kind != "git-commit":
+        if (
+            tracked_entries is not None
+            and _tracked_index_entries(repository_root) != tracked_entries
+        ):
+            raise ValueError("Local Git index changed during the scan; retry it")
+        if arguments.require_clean_source:
+            _require_clean_source(report, "Current scan")
+        if report.source is not None and report.source.kind != "git-commit":
+            is_worktree = report.source.kind == "working-tree"
+            message = "本地目录未核对 Git 来源；仓库地址和提交号仅作来源声明。"
+            if is_worktree:
+                message = "本报告分析当前工作区，实际纳入的内容可能与提交号对应的文件不同。"
+                if report.source.dirty is False:
+                    message = "工作区缺少部分本应纳入分析的已跟踪文件。本报告只分析当前可用的文件。"
             report = report.model_copy(
                 update={
                     "analysis_warnings": [
@@ -67,14 +92,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                         AnalysisWarning(
                             code=(
                                 "LOCAL_WORKTREE_SNAPSHOT"
-                                if source.dirty
+                                if is_worktree
                                 else "LOCAL_SOURCE_DECLARED"
                             ),
-                            message=(
-                                "本报告分析当前工作区，包含未提交内容；提交号不代表这些改动。"
-                                if source.dirty
-                                else "本地目录未核对 Git 来源；仓库地址和提交号仅作来源声明。"
-                            ),
+                            message=message,
                         ),
                     ]
                 }
@@ -115,6 +136,20 @@ def _load_baseline(value: str | None, *, fail_on: str) -> ScanReport | None:
     return ScanReport.model_validate_json(content)
 
 
+def _require_clean_source(report: ScanReport, label: str) -> None:
+    source = report.source
+    if (
+        source is None
+        or source.kind != "git-commit"
+        or source.dirty is not False
+        or source.actual_commit != report.repository.commit
+        or source.input_digest is None
+    ):
+        raise ValueError(
+            f"{label} must describe a checked clean Git commit (--require-clean-source)"
+        )
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mxready-scan",
@@ -134,6 +169,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--output", required=True, help="Directory for JSON, Markdown, SVG, and SARIF"
     )
     parser.add_argument("--baseline", type=Path, help="Trusted baseline report JSON")
+    parser.add_argument(
+        "--require-clean-source",
+        action="store_true",
+        help="Require a checked clean Git commit for the current scan and any baseline",
+    )
     parser.add_argument(
         "--fail-on", choices=("all-blockers", "new-blockers"), default="all-blockers"
     )
@@ -155,17 +195,16 @@ def _commit_sha(value: str) -> str:
     return value
 
 
-def _run_git(repository_root: Path, *arguments: str, required: bool = False) -> str:
+def _run_git(
+    repository_root: Path, *arguments: str, required: bool = False, nul_delimited: bool = False
+) -> str:
     """在只读模式下询问本地仓库；git 不可用或命令失败时返回空字符串。"""
     try:
         completed = subprocess.run(
-            ("git", "-C", str(repository_root), *arguments),
+            ("git", "--no-optional-locks", "-C", str(repository_root), *arguments),
             capture_output=True,
             check=False,
-            encoding="utf-8",
-            errors="replace",
             shell=False,
-            text=True,
             timeout=10,
         )
     except (OSError, subprocess.SubprocessError):
@@ -174,7 +213,11 @@ def _run_git(repository_root: Path, *arguments: str, required: bool = False) -> 
         return ""
     if required and completed.returncode != 0:
         raise ValueError("Cannot verify the local Git worktree state")
-    return completed.stdout.strip() if completed.returncode == 0 else ""
+    if completed.returncode != 0:
+        return ""
+    if nul_delimited:
+        return completed.stdout.decode("utf-8", errors="surrogateescape")
+    return completed.stdout.decode("utf-8", errors="replace").strip()
 
 
 def _source_state(repository_root: Path, commit: str) -> ScanSource:
@@ -198,6 +241,61 @@ def _source_state(repository_root: Path, commit: str) -> ScanSource:
     return ScanSource(
         kind="working-tree" if status else "git-commit", actual_commit=head, dirty=bool(status)
     )
+
+
+def _tracked_index_entries(repository_root: Path) -> str:
+    return _run_git(
+        repository_root,
+        "ls-files",
+        "--cached",
+        "--stage",
+        "-v",
+        "-z",
+        required=True,
+        nul_delimited=True,
+    )
+
+
+def _indexed_source(
+    repository_root: Path,
+    source: ScanSource,
+    index: FileIndex,
+    tracked_entries: str | None,
+    *,
+    require_clean: bool,
+) -> ScanSource:
+    if tracked_entries is None:
+        return source
+
+    # Clean status covers ordinary tracked edits. Use the index entries and
+    # their per-file flags to check which analyzed paths it actually covers.
+    indexed_paths = {file.relative_path for file in index.files}
+    verified_paths = set()
+    missing_paths = []
+    for entry in tracked_entries.split("\0"):
+        metadata, _, path = entry.partition("\t")
+        if metadata.startswith("H 100"):
+            verified_paths.add(path)
+        elif (
+            metadata.startswith(("S 100", "s 100", "h 100"))
+            and path not in indexed_paths
+            and is_candidate_path(PurePosixPath(path))
+        ):
+            worktree_path = repository_root / path
+            if worktree_path.is_symlink() or not worktree_path.is_file():
+                missing_paths.append(path)
+
+    if require_clean and missing_paths:
+        listed = ", ".join(repr(path) for path in missing_paths[:5])
+        raise ValueError(
+            f"Current scan is missing {len(missing_paths)} tracked source file(s): "
+            f"{listed}. Restore those files for --require-clean-source."
+        )
+    if indexed_paths - verified_paths:
+        return source.model_copy(update={"kind": "working-tree", "dirty": True})
+    if missing_paths:
+        return source.model_copy(update={"kind": "working-tree"})
+    return source
 
 
 def _detect_commit(repository_root: Path) -> str:

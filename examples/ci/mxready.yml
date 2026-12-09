@@ -1,6 +1,6 @@
 # Copy to .github/workflows/mxready.yml in the repository being scanned.
 # Set repository variable MXREADY_REF to a reviewed 40-character MXReady commit
-# containing SARIF support. Never install the repository being scanned.
+# containing SARIF and --require-clean-source support. Never install the repository being scanned.
 name: MXReady static assessment
 on:
   push:
@@ -54,7 +54,8 @@ jobs:
             policy=(--fail-on new-blockers --baseline "${baseline[0]}")
           fi
           set +e
-          scanner-venv/bin/mxready-scan "$SOURCE" --repo-url "https://github.com/$REPOSITORY" --commit "$commit" --output "$RUNNER_TEMP/mxready-reports" "${policy[@]}"
+          scanner-venv/bin/mxready-scan "$SOURCE" --repo-url "https://github.com/$REPOSITORY" --commit "$commit" \
+            --output "$RUNNER_TEMP/mxready-reports" --require-clean-source "${policy[@]}"
           status=$?
           set -e
           echo "status=$status" >> "$GITHUB_OUTPUT"
@@ -70,6 +71,14 @@ jobs:
           sarif_file: ${{ runner.temp }}/mxready-reports/
           checkout_path: ${{ github.workspace }}/source
           category: mxready-static
+      - name: Require analyzed source
+        run: |
+          shopt -s nullglob
+          reports=("$RUNNER_TEMP"/mxready-reports/*.json)
+          if [ "${#reports[@]}" -ne 1 ] || ! jq -e '.coverage.analyzed_files | numbers | . > 0' "${reports[0]}" > /dev/null; then
+            echo 'Expected one scan report with at least one analyzed source file'
+            exit 1
+          fi
       - name: Fail when static blockers exist
         if: steps.scan.outputs.status == '2'
         run: exit 2

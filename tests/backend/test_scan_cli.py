@@ -275,6 +275,115 @@ def test_cli_records_worktree_provenance_and_indexed_content_digest(tmp_path: Pa
     assert any(w["code"] == "LOCAL_WORKTREE_SNAPSHOT" for w in records[1]["analysis_warnings"])
 
 
+def test_cli_marks_indexed_gitignored_files_as_worktree_input(tmp_path: Path, capsys) -> None:
+    repository = tmp_path / "clone"
+    _make_git_clone(repository, "https://github.com/example/cuda-extension")
+    (repository / ".git" / "info" / "exclude").write_text("local-*/\n", encoding="utf-8")
+    scratch = repository / "local-cache"
+    scratch.mkdir()
+    (scratch / "weights.bin").write_bytes(b"\x00")
+    before = tmp_path / "before"
+    assert main([str(repository), "--output", str(before)]) == 2
+    baseline = next(before.glob("*.json"))
+    original = json.loads(baseline.read_text(encoding="utf-8"))
+    assert original["source"]["kind"] == "git-commit"
+
+    (scratch / "额外 内核.cu").write_text("#define WARP_SIZE 32\n", encoding="utf-8")
+    assert _git(repository, "status", "--porcelain", "--untracked-files=all") == ""
+    after = tmp_path / "after"
+    assert main([str(repository), "--output", str(after)]) == 2
+    snapshot = next(after.glob("*.json"))
+    report = json.loads(snapshot.read_text(encoding="utf-8"))
+    assert report["source"]["kind"] == "working-tree"
+    assert report["source"]["dirty"] is True
+    assert report["source"]["actual_commit"] == original["source"]["actual_commit"]
+    assert report["source"]["input_digest"] != original["source"]["input_digest"]
+    assert any(f["relative_path"] == "local-cache/额外 内核.cu" for f in report["findings"])
+
+    strict = tmp_path / "strict"
+    arguments = [str(repository), "--output", str(strict), "--require-clean-source"]
+    assert main([*arguments, "--fail-on", "new-blockers", "--baseline", str(baseline)]) == 1
+    assert "Current scan" in capsys.readouterr().err
+    assert not strict.exists()
+
+    (scratch / "额外 内核.cu").unlink()
+    assert main([*arguments, "--fail-on", "new-blockers", "--baseline", str(snapshot)]) == 1
+    assert "Baseline" in capsys.readouterr().err
+    assert not strict.exists()
+
+    legacy = tmp_path / "legacy.json"
+    del original["source"]
+    legacy.write_text(json.dumps(original), encoding="utf-8")
+    assert main([*arguments, "--fail-on", "new-blockers", "--baseline", str(legacy)]) == 1
+    assert "Baseline" in capsys.readouterr().err
+    assert not strict.exists()
+    assert main([*arguments, "--fail-on", "new-blockers", "--baseline", str(baseline)]) == 0
+
+
+def test_cli_marks_indexed_assume_unchanged_file_as_worktree_input(tmp_path: Path) -> None:
+    repository = tmp_path / "clone"
+    _make_git_clone(repository, "https://github.com/example/cuda-extension")
+    _git(repository, "update-index", "--assume-unchanged", "csrc/kernel.cu")
+    (repository / "csrc" / "kernel.cu").write_text("#define WARP_SIZE 32\n", encoding="utf-8")
+    assert _git(repository, "status", "--porcelain", "--untracked-files=all") == ""
+    output = tmp_path / "reports"
+    assert main([str(repository), "--output", str(output)]) == 2
+    report = json.loads(next(output.glob("*.json")).read_text(encoding="utf-8"))
+    assert report["source"]["kind"] == "working-tree"
+
+
+def test_cli_rejects_missing_tracked_source_in_sparse_checkout(tmp_path: Path, capsys) -> None:
+    repository = tmp_path / "clone"
+    repository.mkdir()
+    for name, content in {
+        "python/model.py": "value = 1\n",
+        "kernels/kernel.cu": "#define WARP_SIZE 32\n",
+        "vendor/code.cu": "#define WARP_SIZE 32\n",
+        "assets/image.png": "unrecognized file type\n",
+    }.items():
+        path = repository / name
+        path.parent.mkdir()
+        path.write_text(content, encoding="utf-8")
+    _git(repository, "init", "-q")
+    _git(repository, "remote", "add", "origin", "https://github.com/example/sparse")
+    _git(repository, "add", ".")
+    _git(
+        repository,
+        "-c",
+        "user.name=MXReady Test",
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        "initial",
+    )
+    baseline_dir = tmp_path / "full"
+    assert main([str(repository), "--output", str(baseline_dir), "--require-clean-source"]) == 2
+    baseline = next(baseline_dir.glob("*.json"))
+
+    _git(repository, "sparse-checkout", "set", "--cone", "python")
+    assert _git(repository, "status", "--porcelain") == ""
+    strict = tmp_path / "strict"
+    arguments = [str(repository), "--output", str(strict), "--require-clean-source"]
+    assert main([*arguments, "--fail-on", "new-blockers", "--baseline", str(baseline)]) == 1
+    assert not strict.exists()
+    error = capsys.readouterr().err
+    assert "kernels/kernel.cu" in error
+    assert "vendor/code.cu" not in error
+    assert "assets/image.png" not in error
+
+    partial = tmp_path / "partial"
+    assert main([str(repository), "--output", str(partial)]) == 0
+    report = json.loads(next(partial.glob("*.json")).read_text(encoding="utf-8"))
+    assert report["source"]["kind"] == "working-tree"
+    assert report["source"]["dirty"] is False
+
+    _git(repository, "sparse-checkout", "set", "--cone", "python", "kernels")
+    assert main([*arguments, "--fail-on", "new-blockers", "--baseline", str(baseline)]) == 0
+
+
 def test_cli_rejects_a_worktree_that_changes_from_clean_during_analysis(tmp_path, monkeypatch):
     repository = tmp_path / "clone"
     _make_git_clone(repository, "https://github.com/example/cuda-extension")
@@ -288,6 +397,24 @@ def test_cli_rejects_a_worktree_that_changes_from_clean_during_analysis(tmp_path
     monkeypatch.setattr(scan_repository.ScanAnalyzer, "analyze", mutate_after_read)
     output = tmp_path / "reports"
     assert main([str(repository), "--output", str(output)]) == 1
+    assert not output.exists()
+
+
+def test_cli_rejects_git_index_flag_changes_during_a_strict_scan(tmp_path, monkeypatch, capsys):
+    repository = tmp_path / "clone"
+    _make_git_clone(repository, "https://github.com/example/cuda-extension")
+    analyze = scan_repository.ScanAnalyzer.analyze
+
+    def change_index_flag_after_analysis(self, *args, **kwargs):
+        report = analyze(self, *args, **kwargs)
+        _git(repository, "update-index", "--assume-unchanged", "csrc/kernel.cu")
+        assert _git(repository, "status", "--porcelain") == ""
+        return report
+
+    monkeypatch.setattr(scan_repository.ScanAnalyzer, "analyze", change_index_flag_after_analysis)
+    output = tmp_path / "reports"
+    assert main([str(repository), "--output", str(output), "--require-clean-source"]) == 1
+    assert "Git index changed during the scan" in capsys.readouterr().err
     assert not output.exists()
 
 

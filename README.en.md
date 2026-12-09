@@ -236,6 +236,9 @@ Detailed usage and exit-code conventions for `mxready-scan` (local directories),
 Each local scan gets a fresh ID. If an output name already exists, all four exports append the
 scan ID without hyphens, preserving earlier reports and trusted baselines. The terminal prints
 the actual names; baseline policies are validated before output files are created.
+Local scans label analyzed Git-ignored source as worktree input. CI can use
+`--require-clean-source` to require checked clean-commit provenance for the current scan and baseline.
+Strict mode reports tracked source files omitted by sparse checkout when they fall within the scan scope.
 
 ## Status meanings
 

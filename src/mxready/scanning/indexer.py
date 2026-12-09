@@ -6,7 +6,7 @@ import re
 from array import array
 from collections import Counter
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from mxready.errors import MxReadyError
 from mxready.models import ScanCoverage
@@ -274,7 +274,14 @@ def _is_excluded_directory(name: str) -> bool:
     )
 
 
-def _is_allowed_file(path: Path) -> bool:
+def is_candidate_path(path: PurePath) -> bool:
+    """Check whether a relative path is in scope before opening the file."""
+    return _is_allowed_file(path) and not any(
+        _is_excluded_directory(part) for part in path.parts[:-1]
+    )
+
+
+def _is_allowed_file(path: PurePath) -> bool:
     return path.name in _ALLOWED_FILENAMES or path.suffix.casefold() in _ALLOWED_EXTENSIONS
 
 
