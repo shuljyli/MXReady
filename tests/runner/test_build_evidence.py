@@ -18,6 +18,23 @@ MEMBER = f"{MODULE}.py"
 CONTENT = b"VALUE = 42\n"
 
 
+def test_extension_cpp_example_matches_the_build_evidence_schema():
+    example = (
+        Path(__file__).resolve().parents[2]
+        / "examples"
+        / "hardware"
+        / "build-evidence.example.json"
+    )
+    document = json.loads(example.read_text(encoding="utf-8"))
+    collected = evidence.collect_build_evidence(example, patch=None, wheel=None)
+
+    assert collected["command_id"] == "extension-cpp-cuda-smoke"
+    assert collected["module"] == document["module"]
+    assert collected["wheel_member"] == document["wheel_member"]
+    assert collected["observed_wheel_sha256"] is None
+    assert collected["probe"] is None
+
+
 @pytest.fixture
 def build_inputs(tmp_path):
     patch = tmp_path / "migration.patch"

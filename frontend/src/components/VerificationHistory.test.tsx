@@ -19,11 +19,15 @@ const summary: VerificationSummary = {
 };
 
 it.each([
-  ["match", "记录的摘要一致"],
-  ["mismatch", "记录的来源或摘要不匹配"],
-  ["unavailable", "证据不足，无法比对"],
-  [null, "此结果未采集构建产物来源。"],
-] as const)("shows %s wheel evidence without altering hardware status", async (status, label) => {
+  ["match", "记录的摘要一致", "verified"],
+  ["mismatch", "记录的来源或摘要不匹配", "verified"],
+  ["unavailable", "证据不足，无法比对", "verified"],
+  [null, "此结果未采集构建产物来源。", "verified"],
+  ["unavailable", "证据不足，无法比对", "failed"],
+] as const)("shows %s wheel evidence with %s for a %s run", async (status, label, runStatus) => {
+  const run: VerificationSummary = {
+    ...summary, status: runStatus, overall_status: runStatus === "failed" ? "failed" : "passed",
+  };
   const evidence: VerificationBuildEvidenceDetail | null = status && {
     status,
     evidence: {
@@ -38,17 +42,26 @@ it.each([
       },
     },
   };
-  vi.mocked(listVerifications).mockResolvedValue({ items: [summary], total: 1, limit: 10, offset: 0 });
+  vi.mocked(listVerifications).mockResolvedValue({ items: [run], total: 1, limit: 10, offset: 0 });
   vi.mocked(getVerification).mockResolvedValue({
-    summary, checks: [], commands: [], build_evidence: evidence,
+    summary: run, checks: [], build_evidence: evidence,
+    commands: runStatus === "failed" ? [{
+      id: "smoke", status: "failed", return_code: 1, duration_ms: 10, stdout: "", stderr: "failed",
+    }] : [],
   });
   render(<VerificationHistory report={staticPassedFixture} />);
 
   await userEvent.click(screen.getByText("验证详情与历史"));
-  await userEvent.click(await screen.findByRole("button", { name: /环境已验证/ }));
+  await userEvent.click(await screen.findByRole("button", {
+    name: runStatus === "failed" ? /验证失败/ : /环境已验证/,
+  }));
   expect(await screen.findByText(label)).toBeVisible();
   if (status !== null) {
     expect(screen.getByText(/无法认证供应链/)).toBeVisible();
     expect(screen.getByText("widget/__init__.py")).toBeVisible();
+  }
+  if (runStatus === "failed") {
+    expect(screen.getByText("smoke · failed · 10ms")).toBeVisible();
+    expect(screen.queryByText("记录的摘要一致")).toBeNull();
   }
 });

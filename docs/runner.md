@@ -81,6 +81,8 @@ python -m mxready_runner run \
 `command_id` 对应 `project_commands` 中要观测的一条命令。
 `distribution` 使用小写连字符分隔的安装包名，`wheel_member` 是 wheel 根目录内的文件名。
 对于二进制扩展，选择实际测试的扩展子模块与其 `.so` 或 `.pyd` 文件。
+若构建使用了带迁移改动的独立提交，`upstream_commit` 填写扫描和验证使用的实际提交。
+原始上游提交、构建命令、日志摘要和环境版本另存于构建记录。
 
 ```json
 {

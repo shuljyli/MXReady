@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import runpy
 import statistics
 import time
 from datetime import datetime, timezone
@@ -12,14 +13,23 @@ from pathlib import Path
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--expected-device', required=True, help='Expected substring in GPU device name')
+    parser.add_argument(
+        '--expected-device', required=True, help='Expected substring in GPU device name'
+    )
     parser.add_argument('--module', default='extension_cpp')
+    parser.add_argument(
+        '--wheel-origin',
+        nargs=4,
+        metavar=('HELPER', 'MODULE', 'DISTRIBUTION', 'MEMBER'),
+        help='Wheel evidence helper from the runner bundle and the build manifest target',
+    )
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--repeats', type=int, default=100)
     args = parser.parse_args()
     if not args.expected_device.strip() or not 10 <= args.repeats <= 10000:
         parser.error('Provide a nonblank device name and 10–10000 repeats')
-    result = {'recorded_at': datetime.now(timezone.utc).isoformat(), 'build': 'not-evaluated',
+    recorded_at = datetime.now(timezone.utc).isoformat()  # noqa: UP017 - Python 3.10
+    result = {'recorded_at': recorded_at, 'build': 'not-evaluated',
               'functional': 'not-run', 'performance': 'not-run'}
     code = 1
     try:
@@ -48,13 +58,19 @@ def main() -> int:
         result['timing'] = {'median_ms': statistics.median(samples), 'min_ms': min(samples),
                             'max_ms': max(samples), 'repeats': args.repeats, 'warmup': 20,
                             'elements': 1048576, 'dtype': 'float32'}
+        if args.wheel_origin:
+            helper, module, distribution, member = args.wheel_origin
+            emit_wheel_origin = runpy.run_path(helper)['emit_wheel_origin']
+            emit_wheel_origin(module, distribution, member)
         code = 0
     except Exception as error:
         result['error'] = str(error)
         if result['functional'] == 'not-run':
             result['functional'] = 'failed'
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    args.output.write_text(
+        json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8'
+    )
     return code
 
 

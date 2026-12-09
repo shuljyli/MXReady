@@ -98,6 +98,7 @@ jobs:
         run: >-
           python -m pytest
           --confcutdir=tests/runner
+          tests/runner/test_build_evidence.py
           tests/runner/test_cli.py
           tests/runner/test_inspect.py
           tests/runner/test_process.py
