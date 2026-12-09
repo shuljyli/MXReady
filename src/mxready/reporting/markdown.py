@@ -3,7 +3,8 @@ from __future__ import annotations
 import html
 from collections import defaultdict
 
-from mxready.models import Finding, FindingOccurrence, ScanReport, Severity
+from mxready.models import Finding, FindingOccurrence, ScanReport, Severity, SourceReference
+from mxready.reference_urls import https_reference_url
 
 _SEVERITY_HEADINGS = {
     Severity.BLOCKER: "阻塞项",
@@ -147,11 +148,7 @@ def _render_finding(finding: Finding) -> list[str]:
     if finding.compatible_alternatives:
         lines.extend(["", "- 推荐通用兼容算子（静态建议，须在目标环境验证）："])
         for alt in finding.compatible_alternatives:
-            ref_suffix = (
-                f"（参考：[{_markdown_text(alt.reference.title)}]({alt.reference.url})）"
-                if alt.reference is not None
-                else ""
-            )
+            ref_suffix = f"（参考：{_render_reference(alt.reference)}）" if alt.reference else ""
             lines.append(
                 f"  - {_inline_code(alt.operator)}：{_markdown_text(alt.summary)}"
                 f" 适用条件：{_markdown_text(alt.applies_when)}。"
@@ -159,10 +156,15 @@ def _render_finding(finding: Finding) -> list[str]:
             )
     if finding.references:
         lines.extend(["", "- 参考："])
-        for reference in finding.references:
-            lines.append(f"  - [{_markdown_text(reference.title)}]({reference.url})")
+        lines.extend(f"  - {_render_reference(reference)}" for reference in finding.references)
     lines.extend(["", ""])
     return lines
+
+
+def _render_reference(reference: SourceReference) -> str:
+    title = _markdown_text(reference.title)
+    url = https_reference_url(reference.url)
+    return f"[{title}]({html.escape(url, quote=False)})" if url else title
 
 
 def _markdown_text(value: str) -> str:

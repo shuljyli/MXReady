@@ -64,9 +64,13 @@ curl -s http://127.0.0.1:8000/api/rules | python -m json.tool
 
 响应结构：
 
-- `version`：规则集版本（如 `"1"`）；
+- `version`：规则集版本（如 `"6"`）；
 - `extra_version`：扩展规则集版本，没有扩展时为 null；完整合并规则摘要记录在报告的 `ruleset_digest`；
-- `rules[]`：每条规则包含 `id` / `version` / `title` / `category` / `severity`（blocker / warning / info）/ `file_globs` / `patterns` / `message` / `recommendation` / `references` / `updated` / `confidence`。
+- `rules[]`：每条规则包含 `id` / `version` / `title` / `category` / `severity`（blocker / warning / info）/ `file_globs` / `patterns` / `message` / `recommendation` / `references` / `compatible_alternatives` / `updated` / `confidence`。
+
+`compatible_alternatives` 是迁移候选数组。每项包含 `operator`、`summary`、`applies_when`、
+`caveat` 和可为 `null` 的 `reference`（`title` / `url`）。没有候选时返回空数组。
+适用条件和注意事项说明如何在目标 PyTorch、SDK 或硬件环境验证该候选。
 
 ## 3. 创建扫描
 
@@ -153,11 +157,14 @@ curl -s http://127.0.0.1:8000/api/scans/2f9a1c1e-0000-0000-0000-000000000000/rep
 | `extra_ruleset_version` | 自定义扩展规则版本，没有扩展时为 null |
 | `analysis_config` | 影响分析结果的索引、命中数及规则时间预算参数；`prefilter` 为预过滤实际生效状态（`on` / `off` / `unavailable`）；旧报告为空对象 |
 | `summary` | 统计：`total_count` / `blocker_count` / `warning_count` / `info_count` / `top_blockers`（优先复核清单） |
-| `findings[]` | 每条含 `rule_id` / `severity` / `category` / `relative_path` / `line_start` / `line_end` / `evidence` / `message` / `recommendation` / `references` / `count`（同规则同文件聚合命中数） |
+| `findings[]` | 每条含 `rule_id` / `rule_version` / `severity` / `category` / `relative_path` / `line_start` / `line_end` / `evidence` / `message` / `recommendation` / `references` / `compatible_alternatives` / `count`（同规则同文件聚合命中数） |
 | `migration_checklist[]` | 按规则分组的迁移待办清单 |
 | `analysis_warnings[]` | 索引阶段警告（如文件过大被跳过），与 findings 分离 |
 | `static_status` | `passed` / `warnings` / `blocked` / `failed` |
 | `verification_status` | `not-run` / `verified` / `failed` / `stale` |
+
+发现中的 `compatible_alternatives` 与规则接口结构相同，保存的是扫描时的建议。
+读取缺少该字段的旧 JSON 时按空数组处理。真机验证结果由 `verification_status` 单独记录。
 
 ### `GET /api/scans/{scan_id}/report.md`
 

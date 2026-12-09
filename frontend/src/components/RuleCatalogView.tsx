@@ -31,7 +31,8 @@ export function RuleCatalogView({ catalog, loading, error, onRetry, selectedRule
   const query = search.trim().toLocaleLowerCase();
   const visible = catalog?.rules.filter((rule) => (!category || rule.category === category)
     && (!severity || rule.severity === severity)
-    && `${rule.id} ${rule.title}`.toLocaleLowerCase().includes(query)) ?? [];
+    && [rule.id, rule.title, ...(rule.compatible_alternatives?.map(({ operator }) => operator) ?? [])]
+      .join(" ").toLocaleLowerCase().includes(query)) ?? [];
   const selectedDefinition = catalog?.rules.find((rule) => rule.id === selectedRule);
 
   return <div className="feature-page">
@@ -44,7 +45,7 @@ export function RuleCatalogView({ catalog, loading, error, onRetry, selectedRule
         <p className="muted">这里展示规则默认级别。历史报告的级别可能受路径上下文和工具链画像影响，应以报告证据与版本为准。</p>
         {selectedRule && !selectedDefinition ? <p role="status">当前规则库未包含 {selectedRule}，请以历史报告中的说明为准。</p> : null}
         <div className="filter-grid">
-          <label className="field">搜索规则<input value={search} type="search" placeholder="规则 ID 或标题" onChange={(event) => setSearch(event.target.value)} /></label>
+          <label className="field">搜索规则<input value={search} type="search" placeholder="规则 ID、标题或候选算子" onChange={(event) => setSearch(event.target.value)} /></label>
           <label className="field">规则分类<select value={category} onChange={(event) => setCategory(event.target.value)}>
             <option value="">全部分类</option>{categories.map((value) => <option key={value}>{value}</option>)}
           </select></label>

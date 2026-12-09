@@ -32,6 +32,14 @@ export const catalogFixture: RuleCatalog = {
 
 afterEach(() => vi.restoreAllMocks());
 
+it("finds a rule by the name of a suggested operator", async () => {
+  render(<RuleCatalogView catalog={catalogFixture} loading={false} error={null} onRetry={vi.fn()} />);
+  await userEvent.type(screen.getByLabelText("搜索规则"), "AUTOCAST");
+  const results = screen.getByRole("region", { name: "规则列表" });
+  expect(within(results).getByText("直接调用 nvcc")).toBeInTheDocument();
+  expect(within(results).queryByText("CUDA 路径")).not.toBeInTheDocument();
+});
+
 it("keeps copy text accessible when clipboard access fails", async () => {
   const user = userEvent.setup();
   vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));

@@ -10,6 +10,13 @@
 - 远程验证 runner 可选记录本地补丁、wheel 与获批项目命令中实际导入的模块来源。
   Web 验证历史展示摘要匹配、冲突、无法比对及未采集状态，继续读取旧版验证结果。
 - 规则定义与扫描发现新增可选结构化字段 `compatible_alternatives`（`CompatibleAlternative`），针对 `flash-attn`、`xformers`、`bitsandbytes`、`tensorrt`、`apex`、`torch.distributed` NCCL、CUDA 数学库头文件、warp 宽度/内建函数与内联 PTX 等高频项提供跨 NVIDIA CUDA 与沐曦 MXMACA 的通用兼容算子推荐及适用条件与验证提示；同步覆盖 JSON、Markdown、HTML、SARIF 报告、MCP 工具、TUI 与 Web 前端展示，并保持旧报告兼容读取。
+- 内置规则集升级为 v6。FlashAttention 的依赖声明保留原有警告。静态解析能定位的
+  常规调用、变长与打包调用、缓存调用和需复核的参数，分别给出带源码位置的提示。
+  Web 报告和规则库支持按候选算子名称搜索。
+- 10 条规则通过 `compatible_alternatives` 提供迁移候选、适用条件、
+  验证要点和参考资料，覆盖注意力、混合精度、分布式通信及 CUDA 内核等场景。
+  JSON、Markdown、HTML、SARIF、MCP 和 Web 提供详细建议，TUI 显示候选名称。
+  新版仍可读取旧报告。使用 `--fail-on new-blockers` 时，须用新版及相同分析配置重扫可信基线提交。
 
 ### Changed
 
@@ -32,6 +39,7 @@
 ### Fixed
 
 - 同一规则在同一文件的阻塞命中和提示分别计数。新增注释或文档字符串中的反例不会抬高 CI 阻塞计数。
+- Markdown、HTML 和 Web 仅将有效的 HTTPS 参考地址渲染成链接，其他地址只显示参考标题。
 - 修复长仓库名截断后因尾部连字符而无法批量扫描的问题。同批次内标签冲突的仓库使用不同文件名，
   让 CSV 指向各自的报告。清单读取失败时输出简短错误并返回退出码 1。
 - 修复 macOS/Linux 上 `make test` 无法导入 `scripts` 下的契约生成脚本而中止收集的问题。

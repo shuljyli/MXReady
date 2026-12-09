@@ -114,8 +114,9 @@ export function ReportView({
     () => report.findings.filter((finding) => (filter === "all" || finding.severity === filter)
       && (!category || finding.category === category) && (!rule || finding.rule_id === rule)
       && (!file || finding.relative_path === file)
-      && `${finding.title} ${finding.rule_id} ${finding.relative_path} ${finding.message}`
-        .toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())),
+      && [finding.title, finding.rule_id, finding.relative_path, finding.message,
+        ...(finding.compatible_alternatives?.map(({ operator }) => operator) ?? [])]
+        .join(" ").toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())),
     [filter, category, rule, file, search, report.findings],
   );
   const status = staticCopy[report.static_status];
@@ -340,7 +341,7 @@ export function ReportView({
               </div>
             </div>
             <div className="filter-grid">
-              <label className="field">搜索发现<input type="search" value={search} placeholder="标题、规则、文件或消息"
+              <label className="field">搜索发现<input type="search" value={search} placeholder="标题、规则、文件、消息或候选算子"
                 onChange={(event) => setSearch(event.target.value)} /></label>
               <label className="field">发现分类<select value={category} onChange={(event) => setCategory(event.target.value)}>
                 <option value="">全部分类</option>{categories.map((value) => <option key={value}>{value}</option>)}

@@ -3,6 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
+
 from mxready.models import (
     Finding,
     ScanReport,
@@ -45,6 +47,90 @@ def test_documentation_does_not_inflate_nvcc_blockers_or_break_comparison(tmp_pa
     assert any(w.code == "COMMENT_DEMOTION" for w in current.analysis_warnings)
     assert new_blockers(baseline, current) == new_blockers(current, baseline) == []
     assert compare_reports(baseline, current).added == (info,)
+
+
+@pytest.mark.parametrize(
+    ("source", "usage"),
+    [
+        ("", []),
+        ("from flash_attn import flash_attn_func\n", []),
+        ('from flash_attn import flash_attn_func\nexample = "flash_attn_func(q, k, v)"\n', []),
+        (
+            "from flash_attn import flash_attn_func as attention\n"
+            "out = attention(q, k, v, causal=True)\n",
+            [("MXR-ATTENTION-001", 2, True)],
+        ),
+        (
+            "import flash_attn as fa\n"
+            "out = fa.flash_attn_varlen_func(q, k, v, cu_q, cu_k, max_q, max_k)\n",
+            [("MXR-ATTENTION-002", 2, False)],
+        ),
+        (
+            "from flash_attn.flash_attn_interface import flash_attn_func\n"
+            "first = flash_attn_func(q, k, v)\n"
+            "local = flash_attn_func(q, k, v, window_size=(8, 0))\n"
+            "dynamic = flash_attn_func(q, k, v, **options)\n",
+            [
+                ("MXR-ATTENTION-001", 2, True),
+                ("MXR-ATTENTION-002", 3, False),
+                ("MXR-ATTENTION-002", 4, False),
+            ],
+        ),
+        (
+            "from .flash_attn import flash_attn_func\nout = flash_attn_func(q, k, v)\n",
+            [],
+        ),
+        (
+            "from flash_attn import flash_attn_func as attention\n"
+            "def scan(attention):\n"
+            "    return attention(q, k, v)\n",
+            [],
+        ),
+        (
+            "import flash_attn\n"
+            "flash_attn = mock_backend\n"
+            "out = flash_attn.flash_attn_func(q, k, v)\n",
+            [],
+        ),
+        (
+            "import flash_attn\n"
+            "flash_attn.flash_attn_func = mock_operator\n"
+            "out = flash_attn.flash_attn_func(q, k, v)\n",
+            [],
+        ),
+    ],
+)
+def test_flash_attention_guidance_uses_call_sites(
+    tmp_path: Path, source: str, usage: list[tuple[str, int, bool]]
+) -> None:
+    (tmp_path / "requirements.txt").write_text("flash-attn>=2.5\n", encoding="utf-8")
+    if source:
+        (tmp_path / "model.py").write_text(source, encoding="utf-8")
+    report = ScanAnalyzer(load_rule_catalog(Path("src/mxready/resources/rules/v1"))).analyze(
+        tmp_path,
+        repository_url="https://github.com/example/model",
+        commit="b" * 40,
+        scan_id=uuid4(),
+        stage_callback=lambda _: None,
+    )
+
+    dependency = next(f for f in report.findings if f.rule_id == "MXR-DEPENDENCY-001")
+    assert dependency.relative_path == "requirements.txt"
+    assert not dependency.compatible_alternatives
+    assert report.summary.warning_count == 1
+    assert report.verification_status is VerificationStatus.NOT_RUN
+    findings = [f for f in report.findings if f.rule_id.startswith("MXR-ATTENTION-")]
+    assert all(f.relative_path == "model.py" and f.severity is Severity.INFO for f in findings)
+    assert [
+        (f.rule_id, occurrence.line_start, bool(f.compatible_alternatives))
+        for f in findings
+        for occurrence in f.occurrences
+    ] == usage
+    for finding in findings:
+        if finding.compatible_alternatives:
+            assert finding.compatible_alternatives[0].operator.endswith(
+                ".scaled_dot_product_attention"
+            )
 
 
 def test_analyzer_builds_report_and_migration_checklist() -> None:

@@ -13,6 +13,8 @@ EXPECTED_RULES = {
     "MXR-PATH-001": Severity.WARNING,
     "MXR-PYTORCH-001": Severity.INFO,
     "MXR-DEPENDENCY-001": Severity.WARNING,
+    "MXR-ATTENTION-001": Severity.INFO,
+    "MXR-ATTENTION-002": Severity.INFO,
     "MXR-CMAKE-001": Severity.INFO,
     "MXR-CMAKE-002": Severity.WARNING,
     "MXR-ARCH-001": Severity.WARNING,
@@ -55,6 +57,9 @@ PRIMARY_SOURCE_PREFIXES = {
     "https://docs.pytorch.org/docs/stable/",
     "https://cmake.org/cmake/help/latest/module/FindCUDAToolkit.html",
     "https://docs.nvidia.com/cuda/cuda-programming-guide/",
+    "https://docs.nvidia.com/cuda/archive/12.8.2/cuda-c-programming-guide/",
+    "https://github.com/NVIDIA/apex/blob/master/apex/optimizers/fused_adam.py",
+    "https://github.com/Dao-AILab/flash-attention",
     "https://docs.pytest.org/",
     "https://docs.python.org/3/library/unittest.html",
     # MXMACA 官方开发者文档：mcThrust/mcCUB 兼容声明与 waveSize 描述
@@ -97,6 +102,16 @@ RULE_CASES = {
         "requirements.txt",
         "flash-attn==2.7.4\n",
         "flash-attention-docs==1.0\n",
+    ),
+    "MXR-ATTENTION-001": (
+        "model.py",
+        "from flash_attn import flash_attn_func\nflash_attn_func(q, k, v)\n",
+        "from local_attention import flash_attn_func\nflash_attn_func(q, k, v)\n",
+    ),
+    "MXR-ATTENTION-002": (
+        "model.py",
+        "import flash_attn\nflash_attn.flash_attn_varlen_func(q, k, v, cu_q, cu_k, max_q, max_k)\n",
+        "import flash_attn\nflash_attn.flash_attn_func(q, k, v, window_size=(-1, -1))\n",
     ),
     "MXR-CMAKE-001": (
         "CMakeLists.txt",
@@ -325,7 +340,6 @@ def test_mvp_rule_pack_has_exact_documented_inventory() -> None:
         if alt.reference is not None
     )
     curated_ids = {
-        "MXR-DEPENDENCY-001",
         "MXR-DEPENDENCY-002",
         "MXR-DEPENDENCY-003",
         "MXR-DEPENDENCY-004",
@@ -338,6 +352,9 @@ def test_mvp_rule_pack_has_exact_documented_inventory() -> None:
     }
     by_id = {rule.id: rule for rule in catalog.rules}
     assert all(by_id[rule_id].compatible_alternatives for rule_id in curated_ids)
+    assert all(by_id[rule_id].version == 2 for rule_id in curated_ids)
+    assert by_id["MXR-ATTENTION-001"].compatible_alternatives
+    assert not by_id["MXR-ATTENTION-002"].compatible_alternatives
 
 
 @pytest.mark.parametrize("rule_id", RULE_CASES)

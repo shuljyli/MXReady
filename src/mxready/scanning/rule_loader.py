@@ -5,13 +5,13 @@ import json
 import re
 from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import urlsplit
 
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
 from mxready.errors import MxReadyError
 from mxready.models import CompatibleAlternative, Severity, SourceReference, StrictModel
+from mxready.reference_urls import https_reference_url
 
 _RULE_ID = re.compile(r"MXR-[A-Z]+-[0-9]{3}")
 _CATEGORY = re.compile(r"[a-z][a-z0-9-]*")
@@ -274,20 +274,7 @@ def _load_yaml(path: Path) -> Any:
 
 
 def _validate_https_reference(reference: SourceReference) -> None:
-    try:
-        parsed = urlsplit(reference.url)
-        port = parsed.port
-    except ValueError as error:
-        raise ValueError("invalid reference URL") from error
-    if (
-        not reference.title.strip()
-        or not reference.url.startswith("https://")
-        or parsed.scheme != "https"
-        or not parsed.hostname
-        or parsed.username is not None
-        or parsed.password is not None
-        or port is not None
-    ):
+    if not reference.title.strip() or https_reference_url(reference.url) is None:
         raise ValueError("rule references must use public HTTPS URLs")
 
 

@@ -3,7 +3,8 @@ from __future__ import annotations
 import html
 from collections import defaultdict
 
-from mxready.models import Finding, FindingOccurrence, ScanReport, Severity
+from mxready.models import Finding, FindingOccurrence, ScanReport, Severity, SourceReference
+from mxready.reference_urls import https_reference_url
 
 _SEVERITY_HEADINGS = {
     Severity.BLOCKER: "阻塞项",
@@ -183,15 +184,7 @@ def _render_finding(finding: Finding) -> str:
             '<div class="alternatives"><p>推荐通用兼容算子（静态建议，须在目标环境验证）：</p><ul>'
         )
         for alt in finding.compatible_alternatives:
-            if alt.reference is not None:
-                if alt.reference.url.startswith(("http://", "https://")):
-                    ref_html = (
-                        f'（参考：<a href="{_e(alt.reference.url)}">{_e(alt.reference.title)}</a>）'
-                    )
-                else:
-                    ref_html = f"（参考：{_e(alt.reference.title)}（{_e(alt.reference.url)}））"
-            else:
-                ref_html = ""
+            ref_html = f"（参考：{_render_reference(alt.reference)}）" if alt.reference else ""
             parts.append(
                 f"<li><code>{_e(alt.operator)}</code>：{_e(alt.summary)}"
                 f'<br><span class="meta">适用条件：{_e(alt.applies_when)}'
@@ -200,14 +193,16 @@ def _render_finding(finding: Finding) -> str:
         parts.append("</ul></div>")
     if finding.references:
         parts.append("<p>参考：</p><ul>")
-        for reference in finding.references:
-            if reference.url.startswith(("http://", "https://")):
-                parts.append(f'<li><a href="{_e(reference.url)}">{_e(reference.title)}</a></li>')
-            else:
-                parts.append(f"<li>{_e(reference.title)}（{_e(reference.url)}）</li>")
+        parts.extend(f"<li>{_render_reference(reference)}</li>" for reference in finding.references)
         parts.append("</ul>")
     parts.append("</section>")
     return "".join(parts)
+
+
+def _render_reference(reference: SourceReference) -> str:
+    title = _e(reference.title)
+    url = https_reference_url(reference.url)
+    return f'<a href="{_e(url)}">{title}</a>' if url else title
 
 
 def _row(label: str, value: str) -> str:
