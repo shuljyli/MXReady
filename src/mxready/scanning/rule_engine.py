@@ -5,19 +5,22 @@ import re
 import sys
 import time
 from bisect import bisect_right
-from collections.abc import Callable, Iterable, Iterator
+from collections import Counter
+from contextlib import closing
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
+from functools import lru_cache
 from importlib import import_module
 from types import ModuleType
 from typing import Any, cast
 
 from mxready.errors import MxReadyError
-from mxready.models import Finding, Severity
+from mxready.models import AnalysisWarning, Finding, Severity
+from mxready.scanning.comment_spans import comment_spans, contains_span
 from mxready.scanning.facts import ProjectFacts, SourceLocation
 from mxready.scanning.indexer import FileIndex, IndexedFile
-from mxready.scanning.python_source import docstring_spans, is_inside_docstring
-from mxready.scanning.regex_process import RegexMatcher
+from mxready.scanning.python_source import docstring_spans
+from mxready.scanning.regex_process import RegexMatcher, RegexWorkerCache
 from mxready.scanning.rule_loader import (
     RuleCatalog,
     RuleDefinition,
@@ -62,14 +65,14 @@ _SEVERITY_ORDER = {
 _DOCSTRING_NOTE = (
     "（命中位于 Python 文档字符串：这是对代码的文字描述而不是可执行语句，已降为提示。）"
 )
+_COMMENT_NOTE = "（命中完整位于源码注释中，已降为提示。）"
+_GENERIC_WORD = re.compile(r"\b(?:include|define|import|environ)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
 class _RuleMatch:
     location: SourceLocation
     line_end: int
-    offset_start: int | None = None
-    offset_end: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +84,7 @@ class _ParserOps:
     at: int
     subpattern: int
     branch: int
+    assert_op: int
     repeats: frozenset[int]
 
 
@@ -109,15 +113,7 @@ class _FoldedText:
 
 
 class _FoldedCache:
-    """跨规则复用的折叠视图缓存，按字节预算封顶。
-
-    预过滤对同一文件会被多条规则反复问到，缓存把"每规则折叠一次"降为
-    "每文件折叠一次"。但折叠结果与原文件等长，无上限地缓存整仓会令常驻内存
-    翻倍，所以预算用尽后只计算不缓存。
-
-    这里刻意不淘汰旧项：一轮评估里文件是按索引顺序推进的，淘汰只会让后续文件
-    反复重算，命中率归零而内存并不更省；"停止累积"则让已缓存部分持续生效。
-    """
+    """Reuse the folded view within a file or a bounded benchmark pass."""
 
     __slots__ = ("_budget", "_store", "_used")
 
@@ -152,111 +148,122 @@ def evaluate_rules(
     max_findings: int = 10_000,
     timeout_seconds: float = 30,
     enable_prefilter: bool = True,
+    worker_cache: RegexWorkerCache | None = None,
+    analysis_warnings: list[AnalysisWarning] | None = None,
 ) -> list[Finding]:
-    """Evaluate trusted rule data deterministically against a static index."""
+    """Evaluate trusted rule data with one bounded regex request per candidate file."""
     if max_findings < 1 or timeout_seconds <= 0:
         raise ValueError("Rule evaluation budgets must be positive")
     deadline = time.monotonic() + timeout_seconds
-    with RegexMatcher(deadline, max_findings + 1) as matcher:
-        return _evaluate_rules(
-            catalog,
-            index,
-            facts,
-            max_findings=max_findings,
-            deadline=deadline,
-            enable_prefilter=enable_prefilter,
-            matcher=matcher,
-        )
-
-
-def _evaluate_rules(
-    catalog: RuleCatalog,
-    index: FileIndex,
-    facts: ProjectFacts,
-    *,
-    max_findings: int,
-    deadline: float,
-    enable_prefilter: bool,
-    matcher: RegexMatcher,
-) -> list[Finding]:
-    findings: dict[tuple[str, str, int, str, int | None, int | None], Finding] = {}
-    folded_cache = _FoldedCache()
-    files_by_path = {item.relative_path: item for item in index.files}
-    docstring_cache: dict[str, tuple[tuple[int, int], ...]] = {}
-
-    def docstring_hit(relative_path: str, offset_start: int | None, offset_end: int | None) -> bool:
-        """命中是否完整落在 Python 文档字符串内；按文件惰性解析并缓存。"""
-        if not relative_path.endswith(".py") or offset_start is None or offset_end is None:
-            return False
-        indexed = files_by_path.get(relative_path)
-        if indexed is None:
-            return False
-        spans = docstring_cache.get(relative_path)
-        if spans is None:
-            spans = docstring_spans(indexed.text)
-            docstring_cache[relative_path] = spans
-        return is_inside_docstring(spans, offset_start, offset_end)
+    findings: list[Finding] = []
+    demotions: Counter[str] = Counter()
+    table: list[tuple[int, str, int]] = []
+    scoped: list[tuple[RuleDefinition, list[tuple[int, _Prefilter | None]]]] = []
 
     def check_budget() -> None:
         if time.monotonic() >= deadline:
             raise MxReadyError("ANALYSIS_LIMIT_EXCEEDED", "规则评估超过时间预算，请缩小扫描范围。")
 
-    for rule in catalog.rules:
+    def add(rule: RuleDefinition, match: _RuleMatch, note: str = "") -> None:
+        findings.append(
+            Finding(
+                rule_id=rule.id,
+                rule_version=rule.version,
+                severity=Severity.INFO if note else rule.severity,
+                category=rule.category,
+                title=rule.title,
+                relative_path=match.location.relative_path,
+                line_start=match.location.line,
+                line_end=match.line_end,
+                evidence=match.location.evidence[:240],
+                message=f"{rule.message}{note}",
+                recommendation=rule.recommendation,
+                references=list(rule.references),
+            )
+        )
+
+    def too_many() -> MxReadyError:
+        return MxReadyError("ANALYSIS_LIMIT_EXCEEDED", "规则命中数超过上限，请缩小扫描范围。")
+
+    for rule_index, rule in enumerate(catalog.rules):
+        candidates: list[tuple[int, _Prefilter | None]] = []
+        seen_facts: set[tuple[str, int, str]] = set()
         for pattern in rule.patterns:
             check_budget()
-            for match in _evaluate_pattern(
-                rule,
-                pattern,
-                index,
-                facts,
-                check_budget,
-                folded_cache,
-                enable_prefilter,
-                matcher,
-            ):
-                check_budget()
-                severity = rule.severity
-                message = rule.message
-                if severity is not Severity.INFO and docstring_hit(
-                    match.location.relative_path,
-                    match.offset_start,
-                    match.offset_end,
-                ):
-                    severity = Severity.INFO
-                    message = f"{message}{_DOCSTRING_NOTE}"
-                finding = Finding(
-                    rule_id=rule.id,
-                    rule_version=rule.version,
-                    severity=severity,
-                    category=rule.category,
-                    title=rule.title,
-                    relative_path=match.location.relative_path,
-                    line_start=match.location.line,
-                    line_end=match.line_end,
-                    evidence=match.location.evidence[:240],
-                    message=message,
-                    recommendation=rule.recommendation,
-                    references=list(rule.references),
-                )
-                key = (
-                    finding.rule_id,
-                    finding.relative_path,
-                    finding.line_start,
-                    finding.evidence,
-                    match.offset_start,
-                    match.offset_end,
-                )
-                findings.setdefault(key, finding)
-                if len(findings) > max_findings:
-                    raise MxReadyError(
-                        "ANALYSIS_LIMIT_EXCEEDED",
-                        "规则命中数超过上限，请缩小扫描范围。",
+            if pattern.type == "regex":
+                if pattern.expression is not None:
+                    flags = regex_flags(pattern.flags)
+                    needle = (
+                        _required_prefilter(pattern.expression, flags) if enable_prefilter else None
                     )
+                    candidates.append((len(table), needle))
+                    table.append((rule_index, pattern.expression, flags))
+                continue
+            matches = (
+                _evaluate_dependency(rule, pattern, facts)
+                if pattern.type == "dependency"
+                else _evaluate_fact(rule, pattern, facts)
+            )
+            for match in matches:
+                check_budget()
+                location = match.location
+                key = location.relative_path, location.line, location.evidence[:240]
+                if key not in seen_facts:
+                    if len(findings) == max_findings:
+                        raise too_many()
+                    seen_facts.add(key)
+                    add(rule, match)
+        if candidates:
+            scoped.append((rule, candidates))
+
+    regex_table = tuple(table)
+    lease = worker_cache.lease(regex_table) if worker_cache else closing(RegexMatcher(regex_table))
+    with lease as matcher:
+        for indexed_file in index.files:
+            check_budget()
+            folded = _FoldedCache()
+            indices = [
+                pattern_index
+                for rule, candidates in scoped
+                if _matches_any_glob(indexed_file.relative_path, rule.file_globs)
+                for pattern_index, needle in candidates
+                if needle is None or _passes_prefilter(needle, indexed_file, folded)
+            ]
+            if not indices:
+                continue
+            check_budget()
+            remaining = max_findings - len(findings)
+            hits = matcher.search(indexed_file.text, indices, remaining + 1, deadline)
+            if len(hits) > remaining:
+                raise too_many()
+            comments = docstrings = None
+            for rule_index, start, end in hits:
+                check_budget()
+                rule = catalog.rules[rule_index]
+                note = ""
+                if rule.severity is not Severity.INFO:
+                    if comments is None:
+                        comments = comment_spans(indexed_file.relative_path, indexed_file.text)
+                    if contains_span(comments, start, end):
+                        note = _COMMENT_NOTE
+                        demotions[rule.id] += 1
+                    elif indexed_file.relative_path.casefold().endswith(".py"):
+                        if docstrings is None:
+                            docstrings = tuple(sorted(docstring_spans(indexed_file.text)))
+                        if contains_span(docstrings, start, end):
+                            note = _DOCSTRING_NOTE
+                add(rule, _regex_match(indexed_file, start, end), note)
 
     check_budget()
-
+    if analysis_warnings is not None and demotions:
+        details = "；".join(
+            f"{rule_id}（{count} 处）" for rule_id, count in sorted(demotions.items())
+        )
+        analysis_warnings.append(
+            AnalysisWarning(code="COMMENT_DEMOTION", message=f"注释中的命中已降为提示：{details}。")
+        )
     return sorted(
-        findings.values(),
+        findings,
         key=lambda item: (
             _SEVERITY_ORDER[item.severity],
             item.relative_path,
@@ -266,77 +273,17 @@ def _evaluate_rules(
     )
 
 
-def _evaluate_pattern(
-    rule: RuleDefinition,
-    pattern: RulePattern,
-    index: FileIndex,
-    facts: ProjectFacts,
-    check_budget: Callable[[], None],
-    folded_cache: _FoldedCache,
-    enable_prefilter: bool,
-    matcher: RegexMatcher,
-) -> Iterable[_RuleMatch]:
-    if pattern.type == "regex":
-        return _evaluate_regex(
-            rule,
-            pattern,
-            index,
-            check_budget,
-            folded_cache,
-            enable_prefilter,
-            matcher,
-        )
-    if pattern.type == "dependency":
-        return _evaluate_dependency(rule, pattern, facts)
-    return _evaluate_fact(rule, pattern, facts)
-
-
-def _evaluate_regex(
-    rule: RuleDefinition,
-    pattern: RulePattern,
-    index: FileIndex,
-    check_budget: Callable[[], None],
-    folded_cache: _FoldedCache,
-    enable_prefilter: bool,
-    matcher: RegexMatcher,
-) -> Iterator[_RuleMatch]:
-    expression = pattern.expression
-    if expression is None:
-        return
-    flags = regex_flags(pattern.flags)
-    prefilter = _required_prefilter(expression, flags) if enable_prefilter else None
-
-    for indexed_file in index.files:
-        check_budget()
-        if not _matches_any_glob(indexed_file.relative_path, rule.file_globs):
-            continue
-        if prefilter is not None and not _passes_prefilter(
-            prefilter,
-            indexed_file,
-            folded_cache,
-        ):
-            continue
-        for offset_start, offset_end in matcher.search(
-            expression, flags, indexed_file.text, (indexed_file.relative_path, indexed_file.sha256)
-        ):
-            check_budget()
-            line_start = bisect_right(indexed_file.line_offsets, offset_start)
-            last_character = max(offset_start, offset_end - 1)
-            line_end = bisect_right(indexed_file.line_offsets, last_character)
-            yield _RuleMatch(
-                location=SourceLocation(
-                    relative_path=indexed_file.relative_path,
-                    line=line_start,
-                    evidence=_line_evidence(
-                        indexed_file,
-                        line_start,
-                        line_end,
-                    ),
-                ),
-                line_end=line_end,
-                offset_start=offset_start,
-                offset_end=offset_end,
-            )
+def _regex_match(indexed_file: IndexedFile, start: int, end: int) -> _RuleMatch:
+    line_start = bisect_right(indexed_file.line_offsets, start)
+    line_end = bisect_right(indexed_file.line_offsets, max(start, end - 1))
+    return _RuleMatch(
+        location=SourceLocation(
+            relative_path=indexed_file.relative_path,
+            line=line_start,
+            evidence=_line_evidence(indexed_file, line_start, line_end),
+        ),
+        line_end=line_end,
+    )
 
 
 def _evaluate_dependency(
@@ -448,6 +395,13 @@ def _has_cased_char(value: str) -> bool:
     return value.lower() != value or value.upper() != value
 
 
+@lru_cache(maxsize=512)
+def _cached_prefilter(ops: _ParserOps, expression: str, flags: re.RegexFlag) -> _Prefilter | None:
+    tree = ops.module.parse(expression, int(flags))
+    # Global inline flags are reflected in the parser state.
+    return _collect(ops, tree.data, int(tree.state.flags))
+
+
 def _required_prefilter(expression: str, flags: re.RegexFlag) -> _Prefilter | None:
     """从正则中保守提取「命中必然包含其一」的字面量集合。
 
@@ -458,10 +412,7 @@ def _required_prefilter(expression: str, flags: re.RegexFlag) -> _Prefilter | No
     if ops is None:
         return None
     try:
-        tree = ops.module.parse(expression, int(flags))
-        # 顶层内联 flag（如 `(?i)abc`）不产生节点，只体现在 state.flags 上。
-        top_flags = int(getattr(tree.state, "flags", int(flags)))
-        return _collect(ops, tree.data, top_flags)
+        return _cached_prefilter(ops, expression, flags)
     except Exception:
         # 失败语义就是"放弃预过滤"：宁可全量扫描，也不能让扫描因优化而失败。
         logger.debug("literal prefilter extraction failed", exc_info=True)
@@ -475,7 +426,7 @@ def _collect(ops: _ParserOps, sequence: Any, flags: int) -> _Prefilter | None:
     - 连续 LITERAL 合并成一个 run，短于阈值直接丢弃；
     - 分支要求**每个**分支都给得出约束，否则整节点放弃（只约束部分分支会误杀）；
     - min=0 的重复段可能完全缺席，不产生约束；
-    - 断言、字符类等无法确定内容，仅终止当前 run。
+    - 必经的肯定前瞻可以提供约束。其他断言和字符类终止当前 run。
     """
     alternatives: _Prefilter | None = None
     run: list[str] = []
@@ -510,7 +461,8 @@ def _collect(ops: _ParserOps, sequence: Any, flags: int) -> _Prefilter | None:
                 absorb(_collect(ops, sub, flags))
         elif op == ops.branch:
             absorb(_merge_branches([_collect(ops, branch, flags) for branch in argument[1]]))
-        # AT / IN / ANY / GROUPREF / 断言等：不产生约束
+        elif op == ops.assert_op and argument[0] == 1:
+            absorb(_collect(ops, argument[1], flags))
     flush()
     return alternatives
 
@@ -540,10 +492,11 @@ def _merge_branches(groups: list[_Prefilter | None]) -> _Prefilter | None:
 
 
 def _selectivity(prefilter: _Prefilter) -> tuple[int, int]:
-    """针越长越能区分文件；长度相同时，候选越多约束越弱。"""
-    if not prefilter:
-        return (0, 0)
-    return (max(len(needle.text) for needle in prefilter), -len(prefilter))
+    """Use the weakest OR alternative and discount ubiquitous syntax words."""
+    return (
+        min(len(needle.text) - 8 * bool(_GENERIC_WORD.search(needle.text)) for needle in prefilter),
+        -len(prefilter),
+    )
 
 
 def prefilter_status() -> str:
@@ -582,6 +535,7 @@ def _probe_parser() -> _ParserOps | None:
             at=int(module.AT),
             subpattern=int(module.SUBPATTERN),
             branch=int(module.BRANCH),
+            assert_op=int(module.ASSERT),
             repeats=frozenset(
                 int(op)
                 for op in (
@@ -599,6 +553,9 @@ def _probe_parser() -> _ParserOps | None:
             return None
         node = module.parse("(?i:ab)", 0).data[0]
         if node[0] != ops.subpattern or len(node[1]) != 4:
+            return None
+        op, (direction, sub) = module.parse("(?=abc)", 0).data[0]
+        if op != ops.assert_op or direction != 1 or len(sub) != 3:
             return None
     except Exception:
         return None

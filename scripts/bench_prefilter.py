@@ -16,11 +16,13 @@ import json
 import re
 import time
 from collections.abc import Callable, Iterable
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
 from mxready.scanning.facts import extract_project_facts
 from mxready.scanning.indexer import FileIndex, IndexedFile, build_file_index
+from mxready.scanning.regex_process import RegexWorkerCache
 from mxready.scanning.rule_engine import (
     _FoldedCache,
     _matches_any_glob,
@@ -85,6 +87,7 @@ def _measure_rule(
     rule: Any,
     index: FileIndex,
     repeat: int,
+    candidate_paths: set[str],
 ) -> Iterable[dict[str, Any]]:
     for pattern in rule.patterns:
         if pattern.type != "regex" or pattern.expression is None:
@@ -103,6 +106,7 @@ def _measure_rule(
             "regex_ms": round(regex_ms, 4),
         }
         if prefilter is None:
+            candidate_paths.update(item.relative_path for item in files)
             entry.update(needles=[], skipped=0, prefilter_ms=None, verdict="no-prefilter")
             yield entry
             continue
@@ -110,7 +114,9 @@ def _measure_rule(
         prefilter_ms = _time_prefilter(prefilter, files, repeat)
         # 与 _time_prefilter 同口径：整轮共用一个缓存，一次遍历数出可跳过的文件。
         scan_cache = _FoldedCache()
-        skipped = sum(1 for item in files if not _passes_prefilter(prefilter, item, scan_cache))
+        candidates = [item for item in files if _passes_prefilter(prefilter, item, scan_cache)]
+        candidate_paths.update(item.relative_path for item in candidates)
+        skipped = len(files) - len(candidates)
         entry.update(
             needles=[[needle.text, needle.ignore_case] for needle in prefilter],
             skipped=skipped,
@@ -125,7 +131,12 @@ def benchmark(corpus: Path, rules: Path, repeat: int) -> dict[str, Any]:
     catalog: RuleCatalog = load_rule_catalog(rules)
     facts = extract_project_facts(index)
 
-    entries = [entry for rule in catalog.rules for entry in _measure_rule(rule, index, repeat)]
+    candidate_paths: set[str] = set()
+    entries = [
+        entry
+        for rule in catalog.rules
+        for entry in _measure_rule(rule, index, repeat, candidate_paths)
+    ]
     constrained = [entry for entry in entries if entry["prefilter_ms"] is not None]
 
     with_prefilter = evaluate_rules(catalog, index, facts)
@@ -139,6 +150,13 @@ def benchmark(corpus: Path, rules: Path, repeat: int) -> dict[str, Any]:
 
     end_to_end_with = _time(run_with, max(3, repeat // 2))
     end_to_end_without = _time(run_without, max(3, repeat // 2))
+    with closing(RegexWorkerCache()) as cache:
+
+        def run_reused() -> None:
+            evaluate_rules(catalog, index, facts, worker_cache=cache)
+
+        run_reused()
+        end_to_end_warm = _time(run_reused, max(3, repeat // 2))
 
     return {
         "corpus": {
@@ -155,6 +173,8 @@ def benchmark(corpus: Path, rules: Path, repeat: int) -> dict[str, Any]:
             "regex_ms": round(sum(entry["regex_ms"] for entry in entries), 4),
             "prefilter_ms": round(sum(entry["prefilter_ms"] or 0.0 for entry in entries), 4),
             "skipped_files": sum(entry["skipped"] for entry in entries),
+            "scoped_pattern_file_pairs": sum(entry["files_in_scope"] for entry in entries),
+            "candidate_files": len(candidate_paths),
             "verdicts": {
                 name: sum(1 for entry in entries if entry["verdict"] == name)
                 for name in ("win", "marginal", "loss", "no-prefilter")
@@ -163,6 +183,7 @@ def benchmark(corpus: Path, rules: Path, repeat: int) -> dict[str, Any]:
         "end_to_end": {
             "with_prefilter_ms": round(end_to_end_with, 4),
             "without_prefilter_ms": round(end_to_end_without, 4),
+            "with_reused_worker_ms": round(end_to_end_warm, 4),
             "speedup": round(end_to_end_without / end_to_end_with, 4) if end_to_end_with else None,
             "findings": len(with_prefilter),
             "findings_identical": with_prefilter == without_prefilter,

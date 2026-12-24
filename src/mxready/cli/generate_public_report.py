@@ -4,7 +4,7 @@ import argparse
 import re
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
@@ -24,6 +24,15 @@ from mxready.scanning.rule_loader import load_rule_catalog
 _LABEL_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
+def public_scan_analyzer(*, reuse_regex_worker: bool = False) -> ScanAnalyzer:
+    settings = Settings.from_env()
+    return ScanAnalyzer(
+        load_rule_catalog(settings.rules_dir, extra_directory=settings.extra_rules_dir),
+        enable_prefilter=settings.prefilter_enabled,
+        reuse_regex_worker=reuse_regex_worker,
+    )
+
+
 def generate_public_report(
     repository_url: str,
     *,
@@ -34,6 +43,7 @@ def generate_public_report(
     pin_output_to_commit: bool = False,
     git_client: GitClient | None = None,
     archive_client: GitHubArchiveClient | None = None,
+    analyzer_factory: Callable[[], ScanAnalyzer] = public_scan_analyzer,
 ) -> ScanReport:
     """Safely clone a public repository and write commit-pinned evidence."""
     if _LABEL_PATTERN.fullmatch(label) is None:
@@ -62,14 +72,7 @@ def generate_public_report(
                 requested_ref,
                 repository_root,
             )
-        settings = Settings.from_env()
-        report = ScanAnalyzer(
-            load_rule_catalog(
-                settings.rules_dir,
-                extra_directory=settings.extra_rules_dir,
-            ),
-            enable_prefilter=settings.prefilter_enabled,
-        ).analyze(
+        report = analyzer_factory().analyze(
             repository_root,
             repository_url=identity.clone_url,
             commit=commit,

@@ -11,8 +11,9 @@ from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from mxready.scanning.comment_spans import MAKE_NAMES, mask_comments
 from mxready.scanning.indexer import FileIndex, IndexedFile
-from mxready.scanning.path_context import is_demoted
+from mxready.scanning.path_context import PathRole, classify_path
 
 _DEPENDENCY_NAME = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 _KNOWN_FLAGS = {
@@ -30,7 +31,6 @@ _KNOWN_FLAGS = {
     "uses_torch_cpp_extension_load",
     "uses_torch_cuda_extension",
 }
-_MAKEFILE_FILENAMES = {"GNUmakefile", "Makefile", "makefile"}
 # cu-bridge 的入口与必配环境变量，均取自其用户手册；命中任一即说明构建层已接入
 # MXMACA 兼容层。MACA_CLANG_PATH 单独排除——它由 MACA SDK 设置，原生 MACA 项目
 # 也会出现，不能作为 cu-bridge 的证据。
@@ -127,6 +127,12 @@ def extract_project_facts(index: FileIndex) -> ProjectFacts:
             _extract_python(indexed_file, collector)
         if name == "CMakeLists.txt" or lower_name.endswith(".cmake"):
             _extract_cmake(indexed_file, collector)
+        if name == "meson.build" or name in {"BUILD", "BUILD.bazel"}:
+            lines = indexed_file.text.splitlines()
+            collector.add_build_system(
+                "meson" if name == "meson.build" else "bazel",
+                _location(lines, indexed_file.relative_path, 1),
+            )
         if lower_name.endswith(".sh") or _is_makefile(name, lower_name):
             # Makefile 与 shell 共享 `#` 注释与"一行一条命令"的形态，
             # 同一套逐行提取规则可以直接复用。
@@ -138,7 +144,7 @@ def extract_project_facts(index: FileIndex) -> ProjectFacts:
 
 
 def _is_makefile(name: str, lower_name: str) -> bool:
-    return name in _MAKEFILE_FILENAMES or lower_name.endswith(".mk")
+    return name in MAKE_NAMES or lower_name.endswith(".mk")
 
 
 def _may_reference_toolchain(name: str, lower_name: str) -> bool:
@@ -152,13 +158,14 @@ def _may_reference_toolchain(name: str, lower_name: str) -> bool:
 
 
 def _detect_cu_bridge(indexed_file: IndexedFile, collector: _FactCollector) -> None:
-    if is_demoted(indexed_file.relative_path) or indexed_file.relative_path.casefold().endswith(
-        ".py"
-    ):
+    if classify_path(
+        indexed_file.relative_path
+    ) is not PathRole.SOURCE or indexed_file.relative_path.casefold().endswith(".py"):
         # Python integration is recognized from command calls by the AST visitor below.
         return
     lines = indexed_file.text.splitlines()
-    for line_number, line in enumerate(lines, start=1):
+    code = mask_comments(indexed_file.relative_path, indexed_file.text)
+    for line_number, line in enumerate(code.splitlines(), start=1):
         if _CU_BRIDGE_MARKERS.search(_strip_shell_comment(line)):
             collector.set_flag(
                 "uses_cu_bridge_toolchain",
@@ -195,29 +202,37 @@ def _extract_pyproject(indexed_file: IndexedFile, collector: _FactCollector) -> 
     except (tomllib.TOMLDecodeError, TypeError):
         return
 
-    searcher = _LineSearch(indexed_file)
+    searcher = _LineSearch(
+        indexed_file, searchable_text=mask_comments(indexed_file.relative_path, indexed_file.text)
+    )
 
     def locate(value: str) -> SourceLocation:
         return searcher.locate(value)
 
-    project = document.get("project")
-    if isinstance(project, dict):
-        dependencies = project.get("dependencies")
+    def add_dependencies(dependencies: object) -> None:
         if isinstance(dependencies, list):
             for dependency in dependencies:
                 if isinstance(dependency, str):
                     collector.add_dependency(dependency, locate(dependency))
+
+    project = document.get("project")
+    if isinstance(project, dict):
+        add_dependencies(project.get("dependencies"))
         optional = project.get("optional-dependencies")
         if isinstance(optional, dict):
             for group in optional.values():
-                if isinstance(group, list):
-                    for dependency in group:
-                        if isinstance(dependency, str):
-                            collector.add_dependency(dependency, locate(dependency))
+                add_dependencies(group)
+
+    groups = document.get("dependency-groups")
+    if isinstance(groups, dict):
+        # Included groups are visited at their own declaration. Include tables do not name packages.
+        for group in groups.values():
+            add_dependencies(group)
 
     build_system = document.get("build-system")
     if isinstance(build_system, dict):
         requirements = build_system.get("requires")
+        add_dependencies(requirements)
         if isinstance(requirements, list):
             for requirement in requirements:
                 if not isinstance(requirement, str):
@@ -347,7 +362,7 @@ class _PythonFactVisitor(ast.NodeVisitor):
         function_name = self._resolve_name(node.func)
         location = self._location(node.lineno)
         if (
-            not is_demoted(self.indexed_file.relative_path)
+            classify_path(self.indexed_file.relative_path) is PathRole.SOURCE
             and function_name
             in {
                 "subprocess.run",
@@ -452,7 +467,7 @@ def _is_cu_bridge_command(node: ast.expr) -> bool:
 
 
 def _extract_cmake(indexed_file: IndexedFile, collector: _FactCollector) -> None:
-    cmake_source = _strip_cmake_comments(indexed_file.text)
+    cmake_source = mask_comments(indexed_file.relative_path, indexed_file.text)
     original_lines = indexed_file.text.splitlines()
     collector.add_build_system("cmake", _location(original_lines, indexed_file.relative_path, 1))
     patterns = {
@@ -479,28 +494,13 @@ def _extract_cmake(indexed_file: IndexedFile, collector: _FactCollector) -> None
             )
 
     # 在剥离注释后的文本上检测：`# set(CUDA_HOME ...)` 这类被注掉的写法不算引用。
-    # _strip_cmake_comments 保持字符偏移与换行不变，行号可直接对回原文取 evidence。
+    # 注释掩码保持字符偏移与换行不变，行号可直接对回原文取 evidence。
     for line_number, stripped_line in enumerate(cmake_source.splitlines(), start=1):
         if re.search(r"\b(?:CUDA_HOME|CUDA_PATH|CUDA_ROOT)\b", stripped_line):
             collector.set_flag(
                 "references_cuda_home",
                 _location(original_lines, indexed_file.relative_path, line_number),
             )
-
-
-def _strip_cmake_comments(value: str) -> str:
-    lines = []
-    for line in value.splitlines(keepends=True):
-        content, marker, comment = line.partition("#")
-        if marker:
-            lines.append(content + " " * (len(marker) + len(comment.rstrip("\r\n"))))
-            if line.endswith("\r\n"):
-                lines.append("\r\n")
-            elif line.endswith("\n"):
-                lines.append("\n")
-        else:
-            lines.append(line)
-    return "".join(lines)
 
 
 def _extract_shell(indexed_file: IndexedFile, collector: _FactCollector) -> None:
@@ -564,14 +564,14 @@ class _LineSearch:
 
     __slots__ = ("_folded", "_lines", "_relative_path", "_starts")
 
-    def __init__(self, indexed_file: IndexedFile) -> None:
+    def __init__(self, indexed_file: IndexedFile, *, searchable_text: str | None = None) -> None:
         text = indexed_file.text
         self._relative_path = indexed_file.relative_path
         self._lines = text.splitlines()
-        self._folded = text.casefold()
+        self._folded = (text if searchable_text is None else searchable_text).casefold()
         starts: list[int] = []
         offset = 0
-        for line in text.splitlines(keepends=True):
+        for line in self._folded.splitlines(keepends=True):
             starts.append(offset)
             offset += len(line)
         self._starts = starts

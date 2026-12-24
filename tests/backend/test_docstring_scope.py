@@ -80,7 +80,7 @@ def test_code_outside_the_docstring_stays_a_blocker(tmp_path: Path) -> None:
 
 def test_string_literal_command_is_not_exempt(tmp_path: Path) -> None:
     """命令行本身就在字符串里：豁免普通字符串等于放过真问题。"""
-    _write(tmp_path, "run.py", 'import os\nos.system("nvcc -O3 main.cu")\n')
+    _write(tmp_path, "run.py", 'import os\nos.system("nvcc /* literal, not a C comment */")\n')
 
     report = _scan(tmp_path)
 

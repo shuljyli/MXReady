@@ -52,7 +52,7 @@ export function ReportComparison({ report }: { report: ScanReport }) {
       <button className="secondary-button compact-button" type="submit" disabled={busy}>{busy ? "正在对比…" : "开始对比"}</button>
     </form>
     {candidatesUnavailable ? <p className="muted">未能读取扫描历史，仍可直接粘贴基线扫描 ID。</p> : null}
-    <p className="muted">候选列表来自同一仓库的已完成扫描，也可直接粘贴扫描历史中的扫描 ID。按规则和文件匹配；行号移动不算新问题，严重级别与命中次数单独比较，消失项仍需人工确认。</p>
+    <p className="muted">可选择同一仓库的已完成扫描，或粘贴扫描历史中的扫描 ID。对比优先匹配规则、文件和级别相同的发现，忽略行号移动。</p>
     {error ? <p role="alert">{error}</p> : null}
     {comparison && baseline ? <>
       <p>基线 {baseline.repository.commit.slice(0, 12)} → 当前 {report.repository.commit.slice(0, 12)}</p>

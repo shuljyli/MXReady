@@ -10,18 +10,12 @@ from pathlib import Path
 
 from mxready.errors import MxReadyError
 from mxready.models import ScanCoverage
+from mxready.scanning.comment_spans import CPP_SUFFIXES
 
-_ALLOWED_EXTENSIONS = {
-    ".c",
-    ".cc",
+_ALLOWED_EXTENSIONS = CPP_SUFFIXES | {
     ".cfg",
     ".cmake",
-    ".cpp",
-    ".cu",
-    ".cuh",
     ".dockerfile",
-    ".h",
-    ".hpp",
     ".md",
     ".mk",
     ".py",
@@ -34,11 +28,14 @@ _ALLOWED_EXTENSIONS = {
 # Makefile 三种常见拼写都要收：CUDA 侧大量项目（含 cuda-samples）用 Make 构建，
 # cu-bridge 的官方入口 make_maca 本身就是 make 包装器，漏掉它等于漏掉整条构建链。
 _ALLOWED_FILENAMES = {
+    "BUILD",
+    "BUILD.bazel",
     "CMakeLists.txt",
     "Dockerfile",
     "GNUmakefile",
     "Makefile",
     "makefile",
+    "meson.build",
 }
 _EXCLUDED_DIRECTORIES = {
     ".git",

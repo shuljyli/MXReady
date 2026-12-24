@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import defaultdict
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,6 +28,7 @@ from mxready.repository.identity import parse_repository_url
 from mxready.scanning.facts import extract_project_facts
 from mxready.scanning.indexer import build_file_index
 from mxready.scanning.path_context import apply_path_context
+from mxready.scanning.regex_process import RegexWorkerCache
 from mxready.scanning.rule_engine import evaluate_rules, prefilter_status
 from mxready.scanning.rule_loader import RuleCatalog
 from mxready.scanning.toolchain import apply_toolchain_profile
@@ -41,12 +43,18 @@ class ScanAnalyzer:
         max_findings: int = 10_000,
         rule_timeout_seconds: float = 30,
         enable_prefilter: bool = True,
+        reuse_regex_worker: bool = False,
     ) -> None:
         self.catalog = catalog
         self.providers = providers
         self.max_findings = max_findings
         self.rule_timeout_seconds = rule_timeout_seconds
         self.enable_prefilter = enable_prefilter
+        self._regex_workers = RegexWorkerCache() if reuse_regex_worker else None
+
+    def close(self) -> None:
+        if self._regex_workers is not None:
+            self._regex_workers.close()
 
     def analyze(
         self,
@@ -63,15 +71,16 @@ class ScanAnalyzer:
 
         stage_callback(ScanStatus.ANALYZING)
         facts = extract_project_facts(index)
-        findings = _aggregate_findings(
-            evaluate_rules(
-                self.catalog,
-                index,
-                facts,
-                max_findings=self.max_findings,
-                timeout_seconds=self.rule_timeout_seconds,
-                enable_prefilter=self.enable_prefilter,
-            )
+        comment_warnings: list[AnalysisWarning] = []
+        findings = evaluate_rules(
+            self.catalog,
+            index,
+            facts,
+            max_findings=self.max_findings,
+            timeout_seconds=self.rule_timeout_seconds,
+            enable_prefilter=self.enable_prefilter,
+            worker_cache=self._regex_workers,
+            analysis_warnings=comment_warnings,
         )
         # 路径上下文先于工具链画像生效：测试/示例/文档路径上的命中先封顶为提示，
         # 工具链画像随后只需处理交付路径，避免出现"从 blocker 降为 warning"
@@ -80,6 +89,7 @@ class ScanAnalyzer:
         # 严重级别取决于"项目是否已接入 MXMACA 兼容层"这一前提；工具链画像要在
         # 汇总之前生效，否则 summary 计数与 findings 的级别会对不上。
         findings, toolchain_warnings = apply_toolchain_profile(findings, facts)
+        findings = _aggregate_findings(findings)
         summary = summarize_findings(findings)
         identity = parse_repository_url(repository_url, self.providers)
 
@@ -97,6 +107,7 @@ class ScanAnalyzer:
             ruleset_digest=self.catalog.digest,
             extra_ruleset_version=self.catalog.extra_version,
             analysis_config={
+                "scanner_revision": 2,
                 "max_findings": self.max_findings,
                 "rule_timeout_seconds": self.rule_timeout_seconds,
                 "index_max_files": 10_000,
@@ -143,6 +154,7 @@ class ScanAnalyzer:
                 if not index.files
                 else []
             )
+            + comment_warnings
             + path_warnings
             + toolchain_warnings,
             static_status=calculate_static_status(summary),
@@ -151,30 +163,40 @@ class ScanAnalyzer:
 
 
 def _aggregate_findings(findings: list[Finding]) -> list[Finding]:
-    """同一规则在同一文件多次命中时合并为一条并累计命中数，降低报告噪音。"""
-    grouped: dict[tuple[str, str], Finding] = {}
+    """同一规则、文件和严重级别的命中合并为一条，并保留逐处证据。"""
+    grouped: dict[tuple[str, str, Severity], list[Finding]] = defaultdict(list)
     for finding in findings:
-        occurrences = finding.occurrences or [
-            FindingOccurrence(
-                line_start=finding.line_start,
-                line_end=finding.line_end,
-                evidence=finding.evidence,
+        grouped[finding.rule_id, finding.relative_path, finding.severity].append(finding)
+
+    result: list[Finding] = []
+    for group in grouped.values():
+        first = group[0]
+        occurrences = [
+            occurrence
+            for finding in group
+            for occurrence in (
+                finding.occurrences
+                or [
+                    FindingOccurrence(
+                        line_start=finding.line_start,
+                        line_end=finding.line_end,
+                        evidence=finding.evidence,
+                    )
+                ]
             )
         ]
-        key = (finding.rule_id, finding.relative_path)
-        existing = grouped.get(key)
-        if existing is None:
-            grouped[key] = finding.model_copy(update={"occurrences": occurrences})
-            continue
-        grouped[key] = existing.model_copy(
-            update={
-                "count": existing.count + finding.count,
-                "occurrences": existing.occurrences + occurrences,
-                "line_start": min(existing.line_start, finding.line_start),
-                "line_end": max(existing.line_end, finding.line_end),
-            }
+        result.append(
+            first.model_copy(
+                update={
+                    "count": sum(finding.count for finding in group),
+                    "occurrences": occurrences,
+                    "line_start": min(finding.line_start for finding in group),
+                    "line_end": max(finding.line_end for finding in group),
+                    "message": "\n".join(dict.fromkeys(finding.message for finding in group)),
+                }
+            )
         )
-    return list(grouped.values())
+    return result
 
 
 def _build_migration_checklist(findings) -> list[MigrationChecklistItem]:

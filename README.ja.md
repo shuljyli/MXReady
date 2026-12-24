@@ -1,7 +1,7 @@
 # MXReady
 
 [![CI](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml/badge.svg)](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.0.2-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 
@@ -19,7 +19,7 @@ MXReady はコードを実行せずに読むだけで、問題になりそうな
 
 - GitHub / Gitee の公開 HTTPS リポジトリを受け付ける。ブランチ、タグ、または 40 桁のコミットを指定できる；
 - Python、C/C++、CUDA、CMake、Shell、TOML、YAML などのテキストファイルをスキャンする；
-- **35 個のルール**（`MXR-*`）を内蔵。各結果にはファイル、行番号、ヒットしたコード、修正の提案、権威ある一次資料が付く；
+- **37 個のルール**（`MXR-*`）を内蔵。各結果にはファイル、行番号、ヒットしたコード、修正の提案、権威ある一次資料が付く；
 - テスト、サンプル、ドキュメント中のヒットは参考情報扱い：レポートには載るが、プロジェクト全体をブロック判定にはしない；
 - JSON、Markdown、SVG バッジ、印刷可能な HTML レポート（ブラウザの印刷で PDF 化）、および標準ライブラリのみに依存するリモート検証パッケージを出力する；
 - 静的な結論と実機検証の結論は分けて表示し、混ぜない；
@@ -80,7 +80,7 @@ Python コードはすべて `src/` に置きます。デフォルトルール�
 | 機能 | 状態 | 検証方法 |
 | --- | --- | --- |
 | 公開リポジトリの静的スキャン（GitHub / Gitee、ブランチ・タグ・40 桁コミット指定可） | 利用可能 | E2E テスト + サンプルレポート |
-| 35 個の `MXR-*` チェックルール | 利用可能 | 各ルールに正例と類似の反例フィクスチャを含む |
+| 37 個の `MXR-*` チェックルール | 利用可能 | 各ルールに正例と類似の反例フィクスチャを含む |
 | レポート出力：JSON / Markdown / HTML / SVG バッジ | 利用可能 | 契約テスト + `generate_contracts.py --check` |
 | 移行進捗ダッシュボード（リポジトリ横断の集計、ブロック項目の傾向） | 利用可能 | バックエンド集計テスト + Vitest |
 | リモート検証パッケージと標準ライブラリのみの runner | 利用可能 | インストールパッケージの回帰テスト + セキュリティ境界テスト |
@@ -114,11 +114,11 @@ CI は Python 3.11 / 3.12 / 3.13 × Windows / Linux / macOS をカバーし、�
 
 | プラットフォーム | パッケージ | 展開後、パッケージのディレクトリで実行 |
 | --- | --- | --- |
-| Windows 10/11 | `mxready-1.0.2-windows.zip` | PowerShell：`.\install.ps1`、次に `.\start.ps1` |
-| Linux | `mxready-1.0.2-linux.zip` | `bash install.sh`、次に `bash start.sh` |
-| macOS（Apple Silicon / Intel） | `mxready-1.0.2-macos.zip` | `bash install.sh`、次に `bash start.sh` |
+| Windows 10/11 | `mxready-1.1.0-windows.zip` | PowerShell：`.\install.ps1`、次に `.\start.ps1` |
+| Linux | `mxready-1.1.0-linux.zip` | `bash install.sh`、次に `bash start.sh` |
+| macOS（Apple Silicon / Intel） | `mxready-1.1.0-macos.zip` | `bash install.sh`、次に `bash start.sh` |
 | Python 環境を自分で管理 | PyPI の `mxready` | `python -m pip install mxready`、次に `mxready-serve` |
-| 既存の Python 環境 | `mxready-1.0.2-py3-none-any.whl` | 専用 venv 内で `python -m pip install <wheel のパス>`、次に `mxready-serve` |
+| 既存の Python 環境 | `mxready-1.1.0-py3-none-any.whl` | 専用 venv 内で `python -m pip install <wheel のパス>`、次に `mxready-serve` |
 
 起動後 <http://127.0.0.1:8000> を開き、ターミナルで `Ctrl+C` を押してサービスを停止します。ZIP は Python アプリケーションのインストールパッケージであり、
 Python/Git は同梱していません。ネイティブの EXE、DMG、システムのパッケージマネージャー用インストーラでもありません。公開済みの添付ファイルは

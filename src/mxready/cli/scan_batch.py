@@ -13,16 +13,19 @@ import io
 import re
 import sys
 from collections.abc import Callable, Sequence
+from contextlib import ExitStack, closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 from mxready import __version__
-from mxready.cli.generate_public_report import generate_public_report
+from mxready.cli.generate_public_report import generate_public_report, public_scan_analyzer
 from mxready.errors import MxReadyError
 from mxready.models import ScanReport, Severity
 from mxready.reporting.terminal import print_terminal
 from mxready.repository.identity import parse_repository_url
+from mxready.scanning.analyzer import ScanAnalyzer
 
 _TOP_RULE_LIMIT = 3
 _LABEL_SANITIZE = re.compile(r"[^a-z0-9]+")
@@ -97,7 +100,27 @@ def scan_batch(
     progress: Callable[[BatchOutcome], None] | None = None,
 ) -> list[BatchOutcome]:
     """逐仓扫描并收集结果；单仓失败不中断批量，错误记录进汇总。"""
-    scan_fn: ScanOne = scan_one if scan_one is not None else generate_public_report
+    with ExitStack() as resources:
+        analyzer: ScanAnalyzer | None = None
+
+        def get_analyzer() -> ScanAnalyzer:
+            nonlocal analyzer
+            if analyzer is None:
+                analyzer = public_scan_analyzer(reuse_regex_worker=True)
+                resources.enter_context(closing(analyzer))
+            return analyzer
+
+        scan_fn = scan_one or partial(generate_public_report, analyzer_factory=get_analyzer)
+        return _scan_entries(entries, output_dir, work_dir, scan_fn, progress)
+
+
+def _scan_entries(
+    entries: Sequence[BatchEntry],
+    output_dir: Path,
+    work_dir: Path,
+    scan_fn: ScanOne,
+    progress: Callable[[BatchOutcome], None] | None,
+) -> list[BatchOutcome]:
     outcomes: list[BatchOutcome] = []
     repository_labels: dict[str, str] = {}
     used_labels: set[str] = set()
