@@ -4,12 +4,13 @@
 `mxready-scan-batch`、`mxready-mcp` 与 `mxready-runner` 随安装包和开发环境提供
 （安装方式见[安装与发布方案](installation.md)）。
 本地 CLI 只用于开发者信任的本地目录；公开 Web API 不接受本地路径。
-所有命令只读分析被扫描代码，不导入、安装、构建或执行它；分析边界与 Web 服务一致。
+扫描命令与 Web 只读分析源码。可选的本地代码工作区可在提权并逐次批准后修改文件或执行命令。
+真机验证命令由用户在受控主机上单独运行。
 
 ## 全屏交互终端（mxready）
 
 这是一个持续命令输入的终端工作区：中间滚动查看输出与建议，底部输入命令，右侧显示项目、
-任务和最近报告；终端变窄时侧栏自动隐藏。使用确定的扫描命令，不接入语言模型。
+任务和最近报告；终端变窄时侧栏自动隐藏。本地扫描和报告浏览均可离线使用，不调用语言模型。
 
 ```bash
 # 从当前源码安装全屏终端
@@ -37,6 +38,7 @@ CI 三系统自动化结果以对应提交的 Checks 为准，不替代目标终
 | `/batch <清单文件或URL>` | 批量扫描，清单沿用下方 `mxready-scan-batch` 格式 |
 | `/report [JSON路径]` | 打开报告；无当前报告时尝试恢复当前项目最近一次成功访问的报告 |
 | `/findings [页码] [--severity blocker\|warning\|info\|all] [--rule ID] [--file 路径片段] [--query 词] [--reset]` | 搜索筛选发现，每页五项 |
+| `/detail <编号> [页码]` | 查看发现的逐次位置、证据、建议和引用，编号与筛选无关 |
 | `/reports [--query 词] [--batch ID] [--all-projects]` | 显式选择已登记报告或批次结果，每页二十条 |
 | `/compare [基线JSON] [当前JSON]` | 对比同仓库报告；单路径与当前报告比较，无参数选择基线 |
 | `/bundle [JSON路径]` | 生成验证 ZIP，默认最近一次报告 |
@@ -84,7 +86,20 @@ JSON 报告最多读取 20 MiB，兼容缺少 coverage / occurrences 的旧报�
 
 ### AI 代码工作区（`/code` 与 `mxready-agent`）
 
-这是一个可选的 BYOK（Bring Your Own Key）代码助手工作区，交互方式接近 opencode：
+可以先在扫描工作区体验单条发现的分析。以仓库根目录下的历史样例为例，以下命令均无需 API Key。
+
+```text
+/report examples/reports/causal-conv1d.json
+/findings --rule MXR-ARCH-002
+/detail 6
+/detail 6 2
+```
+
+发现编号从 1 开始，始终对应这份报告中发现的原始顺序。筛选或翻页不会重新编号。
+样例中第 6 项记录了 18 次命中，分布在 9 个不同起始行。每页最多 10 次命中和 5 条引用，
+超长字段以省略号标记。旧报告没有逐次位置时只展示保留的聚合证据。详情不会改变筛选或列表页码。
+
+安装可选的 BYOK（Bring Your Own Key）代码助手后，可用 `/code 解释发现 #6，给出复核步骤` 继续分析。
 用户自行填写 OpenAI 兼容或 Anthropic Messages 端点、模型名与 API Key，程序不内置任何厂商
 Key、默认端点或遥测。它不替代扫描器，也不改变“不执行被扫描仓库代码”的保证。
 
@@ -114,7 +129,21 @@ mxready-agent --agent-dir /secure/agent   # 覆盖配置与审计目录
 | `/lang [zh\|en]` | 查看或切换界面语言 |
 | `/help` / `/quit` | 代码工作区帮助 / 退出 |
 
-默认只读工具为 `read_file`、`list_dir`、`search_text`、`report_summary`、`search_findings`；
+每段报告对话首次发送前，终端会展示接收端、模型、报告 ID 和可请求的数据范围。
+按 Esc 或 n 取消。选择允许后，同一段对话可继续查询报告。切换到内容不同的报告会新建模型对话、
+清空代码输入历史并收回提权。原对话留在终端滚动区，不再发送。相同扫描 ID 对应不同内容时会提示冲突。
+同一份报告在 `/scan` 和 `/code` 之间往返保留上下文。
+
+报告工具包括 `report_summary`、`search_findings` 和 `finding_detail`。
+搜索支持 `offset` 和 `max_results`，详情工具按 `number` 和 `page` 查询。
+离线报告中的硬件状态仅为导出时快照。当前有效性请在 Web 服务中检查。
+
+终端进入代码工作区、发送报告问题和请求提权时，会核对项目根目录的 Git 来源、提交、
+工作区状态和已索引文件摘要。未通过核对时只提供上述报告工具，无法提权。公开扫描、旧报告或
+仅声明来源的目录可能缺少本地证据。需要读取工作区时，请从目标 Git 仓库根目录启动终端，
+将输出目录设在仓库外，再用 `/scan .` 生成新报告。
+
+没有打开报告或报告与工作区匹配时，额外可用 `read_file`、`list_dir` 和 `search_text`。
 提权后增加 `write_file`、`apply_patch`、`run_command`，三者都要求每次操作单独确认。
 文件访问被限制在启动时的工作区内，拒绝 `..`、绝对路径逃逸、符号链接，以及 `.git`、`.ssh`、
 `.env*`、`.mxready-agent`、`secrets.vault`、`audit.jsonl`、`state.db` 等敏感路径。

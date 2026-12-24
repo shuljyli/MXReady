@@ -15,7 +15,7 @@ trouble: where it calls NVIDIA's compiler directly, where it hard-codes "32 thre
 (MetaX uses 64), where it inlines NVIDIA-only assembly, where it depends on libraries that will not
 run. Every finding tells you which file, which line, why it matters, and what to change.
 
-It does not rewrite your code, and it does not produce a "compatibility percentage" — the number of
+The scanner does not rewrite your code, and it does not produce a "compatibility percentage" — the number of
 rules a project hits says nothing about the probability of compatibility. A clean static check only
 means nothing obvious was found; the real answer comes from running it on a MetaX machine.
 
@@ -232,11 +232,16 @@ and report files do not sync automatically, and terminal scans do not populate W
 Detailed usage and exit-code conventions for `mxready-scan` (local directories),
 `mxready-scan-public` (public repository evidence), `mxready-build-bundle` (verification bundle),
 `mxready-scan-batch` (batch assessment) and `mxready-mcp` (for coding agents) are in the
-[CLI guide](docs/cli.md). All CLIs analyze read-only and never execute scanned code.
+[CLI guide](docs/cli.md). Scan commands are read-only and never execute scanned code.
 
 ### BYOK AI code workspace
 
-The terminal also offers an optional opencode-style workspace where you supply your own
+From the project root, open `/report examples/reports/causal-conv1d.json` in the scan workspace.
+Use `/detail 6` and `/detail 6 2` to inspect 18 hits on 9 distinct starting lines without an API key.
+The optional `/code Explain finding #6` shows the destination and data scope before the first request.
+Changing reports isolates model conversations. Unverified workspaces expose only report queries.
+
+The terminal also offers an optional code workspace where you supply your own
 OpenAI-compatible or Anthropic Messages endpoint, model and API key. No vendor key, default
 endpoint or telemetry is built in.
 
@@ -247,8 +252,8 @@ mxready --code /path/to/project    # or start there from the mxready terminal
 ```
 
 `/code` and `/scan` switch between two persistent contexts without discarding either transcript.
-The workspace is read-only by default; `/elevate` unlocks file writes, patches and commands, and
-each such call still requires its own confirmation; `/restrict` revokes access immediately.
+The workspace starts read-only. With no report or a matching checkout, `/elevate` unlocks
+file writes, patches and commands. Each call requires confirmation. Use `/restrict` to revoke access.
 Keys go to the OS keyring or the scrypt + AES-GCM vault, never to argv, history, logs or the
 audit log. The model API is the only network egress. `mxready.agent` is not imported by the Web
 service or runner, so the "never execute scanned repository code" guarantee is unchanged.

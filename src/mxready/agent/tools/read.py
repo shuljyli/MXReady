@@ -15,7 +15,9 @@ from mxready.agent.tools.base import (
     int_argument,
     text_argument,
 )
-from mxready.models import ScanReport, Severity
+from mxready.i18n import tr
+from mxready.models import ScanReport
+from mxready.reporting.finding_detail import finding_detail
 from mxready.reporting.source import describe_source
 from mxready.sanitize import safe_text
 
@@ -255,18 +257,25 @@ class ReportSummaryTool:
             return "No scan report is open. Switch to /scan, run a scan, then return to /code."
         summary = report.summary
         source = describe_source(report, self.language)
+        snapshot = tr(
+            self.language, "导出时快照，当前有效期未知", "export snapshot, current validity unknown"
+        )
         lines = [
             f"repository: {safe_text(report.repository.owner)}/{safe_text(report.repository.name)}",
             f"url: {safe_text(report.repository.url)}",
             f"commit: {report.repository.commit}",
             f"scanned_at: {report.scanned_at.isoformat()}",
             f"static_status: {report.static_status.value}",
-            f"verification_status: {report.verification_status}",
+            f"verification_status ({snapshot}): {report.verification_status.value}",
+            f"scan_id: {report.scan_id}",
+            f"tool: {safe_text(report.tool_version[:100])} "
+            f"ruleset: {safe_text(report.ruleset_version[:100])}",
             f"source: {safe_text(source.label)}",
             "findings: "
             f"total={summary.total_count} blocker={summary.blocker_count} "
             f"warning={summary.warning_count} info={summary.info_count}",
         ]
+        lines.extend(f"source_warning: {safe_text(w)}" for w in source.warnings)
         if report.coverage is not None:
             lines.append(
                 f"coverage: files={report.coverage.analyzed_files} "
@@ -275,12 +284,46 @@ class ReportSummaryTool:
         if summary.top_blockers:
             lines.append("top_blockers:")
             lines.extend(f"  - {safe_text(item)}" for item in summary.top_blockers[:10])
-        return "\n".join(lines)
+        return _bound("\n".join(lines))
+
+
+class FindingDetailTool:
+    name = "finding_detail"
+    description = (
+        "Read evidence, occurrence lines and references for a 1-based finding number "
+        "from search_findings or the user's #number. Use page to read further occurrences."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "number": {"type": "integer", "minimum": 1},
+            "page": {"type": "integer", "minimum": 1},
+        },
+        "required": ["number"],
+        "additionalProperties": False,
+    }
+
+    def __init__(self, report_provider: Callable[[], ScanReport | None], language: str) -> None:
+        self.report_provider = report_provider
+        self.language = language
+
+    def run(self, arguments: dict[str, object]) -> str:
+        report = self.report_provider()
+        if report is None:
+            return "No scan report is open. Switch to /scan, run a scan, then return to /code."
+        number = int_argument(arguments, "number", default=0, minimum=1, maximum=10_000_000)
+        page = int_argument(arguments, "page", default=1, minimum=1, maximum=10_000_000)
+        try:
+            return finding_detail(report, number, page, self.language)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
 
 
 class SearchFindingsTool:
     name = "search_findings"
-    description = "Filter findings from the currently open scan report."
+    description = (
+        "Search the open report. Use #number with finding_detail for evidence and references."
+    )
     parameters = {
         "type": "object",
         "properties": {
@@ -291,6 +334,7 @@ class SearchFindingsTool:
             },
             "rule": {"type": "string", "description": "Rule ID or prefix"},
             "max_results": {"type": "integer", "minimum": 1, "maximum": 50},
+            "offset": {"type": "integer", "minimum": 0, "description": "Matching results to skip"},
         },
         "additionalProperties": False,
     }
@@ -311,42 +355,51 @@ class SearchFindingsTool:
             arguments, "max_results", default=20, minimum=1, maximum=MAX_FINDINGS
         )
         needle = query.casefold()
-        selected = []
-        for finding in report.findings:
+        offset = int_argument(arguments, "offset", default=0, minimum=0, maximum=10_000_000)
+        selected: list[str] = []
+        matched = 0
+        size = 0
+        for number, finding in enumerate(report.findings, 1):
             if severity is not None and finding.severity.value != severity:
                 continue
             if rule and not finding.rule_id.upper().startswith(rule.upper()):
                 continue
-            if needle:
-                haystack = " ".join(
-                    [
+            if (
+                needle
+                and not any(
+                    needle in value.casefold()
+                    for value in (
                         finding.rule_id,
                         finding.title,
                         finding.relative_path,
                         finding.message,
                         finding.evidence,
-                    ]
-                ).casefold()
-                if needle not in haystack:
-                    continue
-            selected.append(finding)
+                        finding.recommendation,
+                    )
+                )
+                and not any(needle in hit.evidence.casefold() for hit in finding.occurrences)
+            ):
+                continue
+            matched += 1
+            if matched <= offset:
+                continue
             if len(selected) >= maximum:
-                break
+                continue
+            row = (
+                f"#{number} [{finding.severity.value}] {finding.rule_id[:100]} "
+                f"{finding.title[:160]} "
+                f"@ {finding.relative_path[:300]}:{finding.line_start} (x{finding.count})\n"
+                f"    {finding.message[:320]}\n    fix: {finding.recommendation[:320]}"
+            )
+            row = safe_text(row)
+            if size + len(row) + 1 > MAX_OUTPUT - 200:
+                maximum = len(selected)
+                continue
+            selected.append(row)
+            size += len(row) + 1
         if not selected:
             return "(no matching findings)"
-        lines = [f"showing {len(selected)} of {len(report.findings)} findings"]
-        for finding in selected:
-            marker = "!"
-            if finding.severity == Severity.WARNING:
-                marker = "?"
-            elif finding.severity == Severity.INFO:
-                marker = "i"
-            lines.append(
-                f"[{marker}] {finding.rule_id} {safe_text(finding.title)} "
-                f"@ {safe_text(finding.relative_path)}:{finding.line_start} "
-                f"(x{finding.count})"
-            )
-            lines.append(f"    {safe_text(finding.message[:400])}")
-            if finding.recommendation:
-                lines.append(f"    fix: {safe_text(finding.recommendation[:400])}")
-        return _bound("\n".join(lines))
+        end = offset + len(selected)
+        more = f"; next offset={end}" if end < matched else ""
+        header = f"showing {offset + 1}-{end} of {matched} matching findings{more}"
+        return "\n".join([header, *selected])

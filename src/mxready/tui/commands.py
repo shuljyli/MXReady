@@ -25,6 +25,7 @@ COMMANDS = {
         "[页码] [--severity 级别] [--rule ID] [--file 路径] [--query 词] [--reset]",
         "搜索筛选发现，每页五项",
     ),
+    "detail": ("<ID> [page]", "查看一条发现的逐次证据和引用"),
     "reports": ("[--query 词] [--batch ID] [--all-projects]", "选择已登记报告与批次结果"),
     "compare": ("[基线JSON] [当前JSON]", "同仓库离线报告对比"),
     "bundle": ("[JSON路径]", "生成验证 ZIP，默认最近一次结果"),
@@ -43,6 +44,7 @@ _ENGLISH_DESCRIPTIONS = {
     "batch": "Scan a batch of repositories and produce a summary",
     "report": "Open a report; defaults to the latest result",
     "findings": "Search and filter findings, five per page",
+    "detail": "Inspect one finding, its occurrences and references",
     "reports": "Select registered reports and batch results",
     "compare": "Compare offline reports from the same repository",
     "bundle": "Build a verification ZIP; defaults to the latest result",
@@ -122,6 +124,7 @@ class Command:
     all_projects: bool = False
     batch: str | None = None
     current: str | None = None
+    page: str | None = None
 
 
 @dataclass(frozen=True)
@@ -214,6 +217,9 @@ def parse_command(value: str, language: str = DEFAULT_LANGUAGE) -> Command:
         parser.add_argument("--ref")
     if name == "compare":
         parser.add_argument("current", nargs="?")
+    if name == "detail":
+        parser.add_argument("target")
+        parser.add_argument("page", nargs="?")
     if name == "findings":
         parser.add_argument("--severity", choices=("blocker", "warning", "info", "all"))
         parser.add_argument("--rule")
@@ -248,6 +254,18 @@ def parse_command(value: str, language: str = DEFAULT_LANGUAGE) -> Command:
                 )
             args["target"] = normalized
         return Command(name=name, **args)
+    if name == "detail":
+        for value in (args["target"], args["page"]):
+            if value is not None and (
+                len(value) > 8 or not value.isascii() or not value.isdecimal() or int(value) < 1
+            ):
+                raise ValueError(
+                    tr(
+                        language,
+                        "编号和页码必须为正整数。",
+                        "Use positive integers for number and page.",
+                    )
+                )
     if name == "findings":
         if args.get("reset") and any(
             args.get(k) is not None for k in ("target", "severity", "rule", "file", "query")
@@ -458,6 +476,8 @@ def format_command(command: Command) -> str:
         parts.append(quote(command.target))
     if command.current is not None:
         parts.append(quote(command.current))
+    if command.page is not None:
+        parts.append(quote(command.page))
     result = " ".join(parts)
     if parse_command(result) != command:
         raise ValueError("历史命令无法无损恢复，已跳过。")

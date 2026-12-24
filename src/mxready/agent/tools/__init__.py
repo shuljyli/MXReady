@@ -9,6 +9,7 @@ from mxready.agent.permissions import PermissionManager
 from mxready.agent.tools.base import Tool, WorkspaceGuard
 from mxready.agent.tools.exec import RunCommandTool
 from mxready.agent.tools.read import (
+    FindingDetailTool,
     ListDirTool,
     ReadFileTool,
     ReportSummaryTool,
@@ -25,13 +26,21 @@ def build_tools(
     language: str,
     permissions: PermissionManager,
     cancel_provider: Callable[[], threading.Event | None] | None = None,
+    *,
+    report_only: bool = False,
 ) -> list[Tool]:
+    reports: list[Tool] = [
+        ReportSummaryTool(report_provider, language),
+        SearchFindingsTool(report_provider),
+        FindingDetailTool(report_provider, language),
+    ]
+    if report_only:
+        return reports
     return [
         ReadFileTool(guard),
         ListDirTool(guard),
         SearchTextTool(guard),
-        ReportSummaryTool(report_provider, language),
-        SearchFindingsTool(report_provider),
+        *reports,
         WriteFileTool(guard, permissions),
         ApplyPatchTool(guard, permissions),
         RunCommandTool(guard, permissions, cancel_provider),

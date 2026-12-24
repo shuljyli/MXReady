@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import hashlib
-import json
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -120,18 +118,7 @@ class ScanAnalyzer:
             findings=findings,
             coverage=index.coverage,
             source=(
-                source.model_copy(
-                    update={
-                        "input_digest": "sha256:"
-                        + hashlib.sha256(
-                            json.dumps(
-                                [(f.relative_path, f.sha256) for f in index.files],
-                                ensure_ascii=False,
-                                separators=(",", ":"),
-                            ).encode("utf-8")
-                        ).hexdigest()
-                    }
-                )
+                source.model_copy(update={"input_digest": index.input_digest})
                 if source is not None
                 else None
             ),

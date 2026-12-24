@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 from array import array
@@ -89,6 +90,16 @@ class FileIndex:
     files: tuple[IndexedFile, ...]
     warnings: tuple[IndexWarning, ...]
     coverage: ScanCoverage | None = None
+
+    @property
+    def input_digest(self) -> str:
+        """Digest the ordered set of indexed path/content pairs, not the whole tree."""
+        payload = json.dumps(
+            [(f.relative_path, f.sha256) for f in self.files],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        return "sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def build_file_index(

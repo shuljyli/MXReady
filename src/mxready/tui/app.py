@@ -29,7 +29,9 @@ from mxready import __version__
 from mxready.i18n import DEFAULT_LANGUAGE, normalize_language, tr
 from mxready.models import ScanReport, Severity
 from mxready.reporting.comparison import compare_reports, normalize_repository
+from mxready.reporting.finding_detail import finding_detail
 from mxready.reporting.source import describe_source, localized_source_label
+from mxready.repository.local import matches_workspace
 from mxready.sanitize import safe_text
 from mxready.tui.commands import (
     CodeCommand,
@@ -163,6 +165,7 @@ class MXReadyApp(App[None]):
         self._digest = ""
         self._entry_id: int | None = None
         self._scan_worker: Worker[None] | None = None
+        self._code_worker: Worker[None] | None = None
         self._catalog_cancel = asyncio.Event()
         self.last_report: Path | None = None
         self.current_report: ScanReport | None = None
@@ -186,7 +189,8 @@ class MXReadyApp(App[None]):
         self._code_history_value: str | None = None
         self._code_cancel = threading.Event()
         self._agent_session: Any = None
-        self._agent_signature: tuple[str, str] | None = None
+        self._report_only = False
+        self._recent_digests: dict[str, str] = {}
         self._agent_config: Any = None
         self._agent_config_error: str | None = None
         self._agent_permissions: Any = None
@@ -357,6 +361,8 @@ class MXReadyApp(App[None]):
                 )
             provider = self._agent_provider_label or self._t("未配置模型", "No model configured")
             access = self._t("只读", "read-only")
+            if self._report_only:
+                access = self._t("仅报告", "report only")
             if self.agent_elevated:
                 access = self._t("已提权 · 逐次批准", "elevated · per-call approval")
             return f"CODE  ·  {provider}  ·  {access}"
@@ -522,6 +528,9 @@ class MXReadyApp(App[None]):
             await self._enter_code()
 
     async def _enter_code(self) -> None:
+        await self._check_report_scope()
+        if self._report_only:
+            self._write(self._permissions_text(), _MUTED)
         if not self._agent_config:
             await self._reload_agent_config()
         provider = self._agent_provider()
@@ -664,7 +673,9 @@ class MXReadyApp(App[None]):
         else:
             label = f"{provider.name}\n{provider.protocol} · {provider.model}\n{provider.base_url}"
         self.query_one("#code-provider", Static).update(Text(safe_text(label)))
-        if self.agent_elevated:
+        if self._report_only:
+            access = self._t("仅报告 · 工作区未核对", "Report only · workspace unverified")
+        elif self.agent_elevated:
             access = self._t(
                 "已提权\n写文件/执行命令需逐次批准",
                 "Elevated\nEach write/command needs approval",
@@ -718,6 +729,13 @@ class MXReadyApp(App[None]):
         )
 
     def _permissions_text(self) -> str:
+        if self._report_only:
+            return self._t(
+                "仅报告 · 当前目录与报告来源未核对。只能查报告、发现和证据，无法提权。"
+                "请在目标仓库根目录重新扫描后打开新报告。",
+                "Report only · workspace not verified. Only report, finding and evidence queries "
+                "are available. Elevation disabled. Rescan from the repository root.",
+            )
         if self.agent_elevated:
             state = self._t(
                 "当前: 已提权（仅本会话）\n可用: 读文件/目录/搜索/报告 + 写文件/补丁/命令\n"
@@ -1044,10 +1062,58 @@ class MXReadyApp(App[None]):
             _ACCENT,
         )
 
+    def _bind_report(self, report: ScanReport, digest: str) -> None:
+        # Retain the visible scrollback, never the previous provider's messages or permissions.
+        if digest == self._digest:
+            return
+        scan_id = str(report.scan_id)
+        previous = self._recent_digests.pop(scan_id, None)
+        if previous is not None and previous != digest:
+            self._write(
+                self._t(
+                    "报告身份冲突：扫描 ID 相同但内容不同。已隔离对话，请重新扫描后再对比。",
+                    "Report identity conflict: same scan ID with different contents. "
+                    "Conversation isolated. Rescan before comparing.",
+                ),
+                "#f2b47e",
+            )
+        self._recent_digests[scan_id] = digest
+        if len(self._recent_digests) > 200:
+            del self._recent_digests[next(iter(self._recent_digests))]
+        self._invalidate_agent_session()
+        self.agent_elevated = False
+        self._report_only = True
+        self.code_history.clear()
+        self._code_history_index = 0
+        self._code_history_value = None
+        self._code_draft = ""
+        label = self._t("新报告对话", "New report conversation")
+        repo = report.repository
+        self._transcripts["code"].append(
+            Text(
+                safe_text(
+                    f"\n── {label} · {repo.owner[:100]}/{repo.name[:100]} "
+                    f"@ {repo.commit[:12]} · {digest[:12]} ──"
+                ),
+                style=_ACCENT,
+            )
+        )
+
+    async def _check_report_scope(self) -> None:
+        report = self.current_report
+        if report is None:
+            return
+        restricted = not await asyncio.to_thread(matches_workspace, self.project_dir, report)
+        if restricted != self._report_only:
+            self._invalidate_agent_session()
+            self.agent_elevated = False
+            self._report_only = restricted
+            self._render_agent_sidebar()
+            self._write(self._permissions_text(), _MUTED)
+
     def _invalidate_agent_session(self) -> None:
         self._agent_session = None
         self._agent_permissions = None
-        self._agent_signature = None
         self._agent_tokens = 0
 
     async def _approve_action(self, *, tool: str, summary: str, detail: str) -> bool:
@@ -1071,6 +1137,11 @@ class MXReadyApp(App[None]):
         return await future
 
     async def _set_elevated(self, value: bool) -> None:
+        if value:
+            await self._check_report_scope()
+            if self._report_only:
+                self._write(self._permissions_text(), "#f2b47e")
+                return
         if value == self.agent_elevated:
             self._write(
                 self._permissions_text(),
@@ -1133,6 +1204,31 @@ class MXReadyApp(App[None]):
                     "No API key is available; run /provider add again.",
                 )
             )
+        report = self.current_report
+        if report is not None:
+            scope = (
+                self._t(
+                    "仅当前报告的摘要、发现、证据和引用",
+                    "Only the current report summary, findings, evidence and references",
+                )
+                if self._report_only
+                else self._t(
+                    "当前报告、工作区文件和工具结果",
+                    "Current report, workspace files and tool results",
+                )
+            )
+            allowed = await self._approve_action(
+                tool="report",
+                summary=self._t("开始报告对话", "Start report conversation"),
+                detail=self._t(
+                    f"接收端 {provider.base_url} · {provider.model}\n"
+                    f"报告 {report.scan_id}\n本次对话将发送你的消息，模型可请求以下内容\n{scope}",
+                    f"Destination {provider.base_url} · {provider.model}\n"
+                    f"Report {report.scan_id}\nYour messages will be sent. Access\n{scope}",
+                ),
+            )
+            if not allowed:
+                raise ValueError(self._t("未发送报告对话。", "Report conversation not sent."))
         guard = WorkspaceGuard(self.project_dir)
         if self._agent_audit is None:
             import uuid
@@ -1148,10 +1244,11 @@ class MXReadyApp(App[None]):
         tools = ToolRegistry(
             build_tools(
                 guard,
-                lambda: self.current_report,
+                lambda: report,
                 self.language,
                 permissions,
                 lambda: self._code_cancel,
+                report_only=self._report_only,
             )
         )
         chat = build_provider(provider, key)
@@ -1159,12 +1256,12 @@ class MXReadyApp(App[None]):
             chat,
             tools,
             workspace_root=self.project_dir,
+            report_only=self._report_only,
             language=self.language,
         )
         self._agent_config = config
         self._agent_permissions = permissions
         self._agent_provider_label = f"{provider.name} · {provider.model}"
-        self._agent_signature = (provider.name, provider.model)
         self._render_agent_sidebar()
         return session
 
@@ -1244,6 +1341,7 @@ class MXReadyApp(App[None]):
         self._code_cancel = threading.Event()
         self._state(True)
         try:
+            await self._check_report_scope()
             session = self._agent_session
             for attempt in range(2):
                 try:
@@ -1345,9 +1443,7 @@ class MXReadyApp(App[None]):
             await self.action_quit()
 
     def _new_conversation(self) -> None:
-        self._agent_session = None
-        self._agent_permissions = None
-        self._agent_tokens = 0
+        self._invalidate_agent_session()
         self._transcripts["code"].clear()
         self._render_active_transcript()
         self._write(
@@ -1419,6 +1515,8 @@ class MXReadyApp(App[None]):
 
     @on(Input.Changed, "#command")
     def suggest(self, event: Input.Changed) -> None:
+        if self._shutting_down or not self.query("#suggestions"):
+            return
         choices = self.query_one("#suggestions", OptionList)
         value = event.value
         if value and (value == self._history_value or value == self._code_history_value):
@@ -1505,7 +1603,25 @@ class MXReadyApp(App[None]):
             return
         self.query_one("#command", Input).value = ""
         if self.workspace_mode == "code":
-            await self._submit_code(raw)
+            # Modal replies and cancellation must run while the request awaits the user.
+            if raw.casefold() == "/quit":
+                await self.action_quit()
+                return
+            if self._code_worker is not None and not self._code_worker.is_finished:
+                if raw.casefold() == "/cancel":
+                    self.action_interrupt()
+                elif raw.casefold() == "/restrict":
+                    await self._set_elevated(False)
+                else:
+                    self._write(
+                        self._t(
+                            "已有请求运行中，请等待或使用 /cancel。",
+                            "A request is running. Wait or use /cancel.",
+                        ),
+                        "#f2b47e",
+                    )
+                return
+            self._code_worker = self.run_worker(self._submit_code(raw), name="code-input")
             return
         if not self.history or self.history[-1] != raw:
             self.history.append(raw)
@@ -1529,8 +1645,25 @@ class MXReadyApp(App[None]):
             elif command.name == "code":
                 await self._switch_workspace("code")
                 if command.target:
-                    await self._agent_request(command.target)
+                    self._code_worker = self.run_worker(
+                        self._agent_request(command.target), name="code-input"
+                    )
                 return
+            elif command.name == "detail":
+                if self.current_report is None:
+                    raise ValueError(
+                        self._t("请先 /report 打开一份报告。", "Open a report with /report first.")
+                    )
+                number = int(command.target or "0")
+                page = int(command.page or "1")
+                self._write(finding_detail(self.current_report, number, page, self.language))
+                self._write(
+                    self._t(
+                        f"翻页 /detail {number} <页码> · 向模型提问 /code 解释发现 #{number}",
+                        f"Page /detail {number} <page> · Ask /code Explain finding #{number}",
+                    ),
+                    _MUTED,
+                )
             elif command.name == "findings":
                 self.run_worker(self._apply_filters(command), exit_on_error=False)
                 return
@@ -1795,6 +1928,7 @@ class MXReadyApp(App[None]):
         report = loaded.report
         self.filters, finding_page, self._matched = browsing
         self.finding_page = finding_page.page
+        self._bind_report(report, loaded.digest)
         self._digest, self._entry_id = loaded.digest, entry.id
         self._filter_generation += 1
         self.last_report, self.current_report = path, report
@@ -1918,11 +2052,20 @@ class MXReadyApp(App[None]):
             ),
             _MUTED,
         )
+        if page.indices:
+            self._write(
+                self._t(
+                    "查看逐次证据与引用 /detail <编号> [页码]",
+                    "View occurrences and references /detail <number> [page]",
+                ),
+                _MUTED,
+            )
         for index in page.indices:
             finding = report.findings[index]
             color = "#ee9e9e" if finding.severity.value == "blocker" else "#e7c580"
             self._write(
-                f"\n{finding.severity.value.upper()}  {finding.rule_id}  {finding.title[:200]}",
+                f"\n#{index + 1}  {finding.severity.value.upper()}  {finding.rule_id}  "
+                f"{finding.title[:200]}",
                 color,
             )
             self._write(f"{finding.relative_path}:{finding.line_start}  ×{finding.count}", _MUTED)
