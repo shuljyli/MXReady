@@ -53,9 +53,7 @@ class PermissionManager:
             raise PermissionDenied("The user denied this tool call.")
         self._record(request, "allowed", "approved", started)
 
-    def _record(
-        self, request: ApprovalRequest, decision: str, reason: str, started: float
-    ) -> None:
+    def _record(self, request: ApprovalRequest, decision: str, reason: str, started: float) -> None:
         if self.audit is not None:
             self.audit.record(
                 tool=request.tool,

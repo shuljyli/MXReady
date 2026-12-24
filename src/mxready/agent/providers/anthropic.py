@@ -145,9 +145,7 @@ class AnthropicProvider(ChatProvider):
     def url(self) -> str:
         return endpoint_url(self.config.base_url, "anthropic")
 
-    def complete(
-        self, messages: list[Message], tools: tuple[ToolSpec, ...] = ()
-    ) -> Completion:
+    def complete(self, messages: list[Message], tools: tuple[ToolSpec, ...] = ()) -> Completion:
         system, converted = _message_payload(messages)
         payload: dict[str, object] = {
             "model": self.config.model,

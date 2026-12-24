@@ -119,9 +119,7 @@ class EncryptedVaultStore:
             raise SecretError(
                 'Encrypted key storage requires cryptography: pip install "mxready[agent]"'
             ) from error
-        key = Scrypt(salt=salt, length=32, n=2**14, r=8, p=1).derive(
-            self._password.encode("utf-8")
-        )
+        key = Scrypt(salt=salt, length=32, n=2**14, r=8, p=1).derive(self._password.encode("utf-8"))
         self._derived = (salt, key)
         return key
 

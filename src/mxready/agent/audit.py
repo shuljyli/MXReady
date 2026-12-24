@@ -67,9 +67,7 @@ class AuditLog:
             try:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 self._rotate()
-                descriptor = os.open(
-                    self.path, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o600
-                )
+                descriptor = os.open(self.path, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o600)
                 try:
                     os.write(descriptor, line.encode("utf-8"))
                 finally:

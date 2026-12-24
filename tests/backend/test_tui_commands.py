@@ -114,8 +114,7 @@ def test_code_workspace_commands_parse_without_shell_expansion():
 
 def test_provider_add_validates_names_urls_and_models():
     command = parse_code_command(
-        "/provider add work --protocol openai --base-url https://api.example.com/v1 "
-        "--model gpt-x"
+        "/provider add work --protocol openai --base-url https://api.example.com/v1 --model gpt-x"
     )
     assert (command.action, command.target) == ("add", "work")
     assert command.base_url == "https://api.example.com/v1"

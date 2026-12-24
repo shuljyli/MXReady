@@ -57,9 +57,7 @@ class ProviderError(RuntimeError):
 
 
 class ChatProvider(Protocol):
-    def complete(
-        self, messages: list[Message], tools: tuple[ToolSpec, ...] = ()
-    ) -> Completion: ...
+    def complete(self, messages: list[Message], tools: tuple[ToolSpec, ...] = ()) -> Completion: ...
 
 
 def error_for_status(status: int, body: str) -> ProviderError:

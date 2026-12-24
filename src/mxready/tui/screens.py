@@ -462,9 +462,7 @@ class SecretInputScreen(ModalScreen[str | None]):
             )
             yield Static("", id="secret-error", markup=False)
             with Horizontal():
-                yield Button(
-                    tr(self.language, "保存", "Save"), id="secret-save", variant="primary"
-                )
+                yield Button(tr(self.language, "保存", "Save"), id="secret-save", variant="primary")
                 yield Button(tr(self.language, "取消", "Cancel"), id="secret-cancel")
 
     def on_mount(self) -> None:

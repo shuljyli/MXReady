@@ -66,7 +66,10 @@ def test_endpoint_url_respects_full_paths():
         endpoint_url("https://api.example.com/v1/chat/completions", "openai")
         == "https://api.example.com/v1/chat/completions"
     )
-    assert endpoint_url("https://api.example.com/v1", "anthropic") == "https://api.example.com/v1/messages"
+    assert (
+        endpoint_url("https://api.example.com/v1", "anthropic")
+        == "https://api.example.com/v1/messages"
+    )
     assert (
         endpoint_url("https://api.example.com/v1/messages", "anthropic")
         == "https://api.example.com/v1/messages"

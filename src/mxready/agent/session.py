@@ -159,9 +159,7 @@ class AgentSession:
                     arguments = self._arguments(call)
                 except ToolError as error:
                     self._emit_tool(on_tool, safe_text(call.name))
-                    self.messages.append(
-                        Message("tool", f"ERROR: {error}", tool_call_id=call.id)
-                    )
+                    self.messages.append(Message("tool", f"ERROR: {error}", tool_call_id=call.id))
                     continue
                 self._emit_tool(on_tool, self._summary(call, arguments))
                 try:
@@ -170,9 +168,7 @@ class AgentSession:
                     output = f"ERROR: {error}"
                 except Exception as error:  # pragma: no cover - defensive
                     output = f"ERROR: tool failed ({type(error).__name__})"
-                self.messages.append(
-                    Message("tool", output, tool_call_id=call.id)
-                )
+                self.messages.append(Message("tool", output, tool_call_id=call.id))
         raise SessionError(
             tr(
                 self.language,
@@ -183,9 +179,7 @@ class AgentSession:
 
     def _check_cancel(self, cancel: threading.Event | None) -> None:
         if cancel is not None and cancel.is_set():
-            raise AgentCancelled(
-                tr(self.language, "请求已取消。", "The request was cancelled.")
-            )
+            raise AgentCancelled(tr(self.language, "请求已取消。", "The request was cancelled."))
 
     def _arguments(self, call: ToolCall) -> dict[str, object]:
         if len(call.arguments) > MAX_TOOL_ARGUMENTS:

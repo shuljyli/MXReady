@@ -58,9 +58,7 @@ def validate_model_name(value: str, language: str = DEFAULT_LANGUAGE) -> str:
 def validate_base_url(value: str, language: str = DEFAULT_LANGUAGE) -> str:
     cleaned = value.strip()
     if not cleaned or len(cleaned) > 2048:
-        raise ValueError(
-            tr(language, "base URL 长度无效。", "The base URL length is invalid.")
-        )
+        raise ValueError(tr(language, "base URL 长度无效。", "The base URL length is invalid."))
     if any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in cleaned):
         raise ValueError(
             tr(

@@ -46,9 +46,7 @@ def _session(provider, tools=(), **kwargs):
 
 
 def test_simple_reply_accumulates_usage_and_emits_text():
-    provider = ScriptedProvider(
-        [Completion("hello", (), Usage(input_tokens=10, output_tokens=2))]
-    )
+    provider = ScriptedProvider([Completion("hello", (), Usage(input_tokens=10, output_tokens=2))])
     seen = []
     session = _session(provider)
     assert session.send("hi", on_text=seen.append) == "hello"
@@ -94,9 +92,7 @@ def test_tool_failures_are_reported_to_the_model_without_raising():
 
 
 def test_unknown_tool_and_round_limit_stop_the_loop():
-    provider = ScriptedProvider(
-        [Completion("", (ToolCall("t1", "missing", "{}"),), Usage())] * 2
-    )
+    provider = ScriptedProvider([Completion("", (ToolCall("t1", "missing", "{}"),), Usage())] * 2)
     session = _session(provider, max_rounds=2)
     with pytest.raises(SessionError, match="2 rounds"):
         session.send("loop")
@@ -105,9 +101,7 @@ def test_unknown_tool_and_round_limit_stop_the_loop():
 
 
 def test_token_budget_is_enforced():
-    provider = ScriptedProvider(
-        [Completion("x", (), Usage(input_tokens=100, output_tokens=100))]
-    )
+    provider = ScriptedProvider([Completion("x", (), Usage(input_tokens=100, output_tokens=100))])
     session = _session(provider, max_total_tokens=50)
     with pytest.raises(SessionError, match="token budget"):
         session.send("hi")

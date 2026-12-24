@@ -130,9 +130,7 @@ class OpenAIProvider(ChatProvider):
     def url(self) -> str:
         return endpoint_url(self.config.base_url, "openai")
 
-    def complete(
-        self, messages: list[Message], tools: tuple[ToolSpec, ...] = ()
-    ) -> Completion:
+    def complete(self, messages: list[Message], tools: tuple[ToolSpec, ...] = ()) -> Completion:
         payload: dict[str, object] = {
             "model": self.config.model,
             "messages": [_message_payload(message) for message in messages],

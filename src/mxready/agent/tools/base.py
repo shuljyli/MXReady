@@ -73,8 +73,7 @@ class ToolRegistry:
 
     def specs(self) -> tuple[ToolSpec, ...]:
         return tuple(
-            ToolSpec(tool.name, tool.description, tool.parameters)
-            for tool in self._tools.values()
+            ToolSpec(tool.name, tool.description, tool.parameters) for tool in self._tools.values()
         )
 
     def names(self) -> tuple[str, ...]:

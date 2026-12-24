@@ -248,9 +248,7 @@ class MXReadyApp(App[None]):
                         id="report-state",
                         classes="context",
                     )
-                    yield Static(
-                        self._outputs_heading(), id="outputs-heading", classes="section"
-                    )
+                    yield Static(self._outputs_heading(), id="outputs-heading", classes="section")
                     yield Static(
                         Text(safe_text(str(self.output_dir))),
                         id="output-path",
@@ -662,9 +660,7 @@ class MXReadyApp(App[None]):
             return
         provider = self._agent_provider()
         if provider is None:
-            label = self._t(
-                "未配置\n/provider add ...", "Not configured\n/provider add ..."
-            )
+            label = self._t("未配置\n/provider add ...", "Not configured\n/provider add ...")
         else:
             label = f"{provider.name}\n{provider.protocol} · {provider.model}\n{provider.base_url}"
         self.query_one("#code-provider", Static).update(Text(safe_text(label)))
@@ -676,9 +672,7 @@ class MXReadyApp(App[None]):
         else:
             access = self._t("只读\n/elevate 可本会话提权", "Read-only\n/elevate for this session")
         self.query_one("#code-permissions", Static).update(Text(safe_text(access)))
-        self.query_one("#code-usage", Static).update(
-            Text(f"{self._agent_tokens} tokens")
-        )
+        self.query_one("#code-usage", Static).update(Text(f"{self._agent_tokens} tokens"))
 
     async def _reload_agent_config(self) -> None:
         from mxready.agent.config import AgentConfig, ConfigError, ConfigStore
@@ -769,8 +763,7 @@ class MXReadyApp(App[None]):
         return await self._prompt_secret(
             title=self._t("加密密钥库主密码", "Encrypted vault master password"),
             prompt=self._t(
-                "系统凭据库不可用。输入 vault 主密码；它只保存在本次会话内存中，"
-                "不会写入磁盘。",
+                "系统凭据库不可用。输入 vault 主密码；它只保存在本次会话内存中，不会写入磁盘。",
                 "The OS keyring is unavailable. Enter the vault master password; it is kept "
                 "in this session's memory only and never written to disk.",
             ),
@@ -1409,10 +1402,13 @@ class MXReadyApp(App[None]):
                 ),
             }
             self._write(
-                messages.get(error.code, self._t(
-                    f"模型调用失败: {error.message}",
-                    f"Model request failed: {error.message}",
-                )),
+                messages.get(
+                    error.code,
+                    self._t(
+                        f"模型调用失败: {error.message}",
+                        f"Model request failed: {error.message}",
+                    ),
+                ),
                 "#f2b47e",
             )
             return
@@ -1469,13 +1465,9 @@ class MXReadyApp(App[None]):
             history = self.history
             if self._history_index == len(history):
                 self._draft = entry.value
-            self._history_index = max(
-                0, min(len(history), self._history_index + event.direction)
-            )
+            self._history_index = max(0, min(len(history), self._history_index + event.direction))
             value = (
-                history[self._history_index]
-                if self._history_index < len(history)
-                else self._draft
+                history[self._history_index] if self._history_index < len(history) else self._draft
             )
             self._history_value = value
         entry.value = value

@@ -84,22 +84,16 @@ def test_write_and_patch_require_elevation_and_approval(tmp_path):
 
     refusal = PermissionManager(elevated=True, approver=lambda request: False)
     with pytest.raises(PermissionDenied):
-        ApplyPatchTool(guard, refusal).run(
-            {"path": "src/app.py", "old": "hello", "new": "bye"}
-        )
+        ApplyPatchTool(guard, refusal).run({"path": "src/app.py", "old": "hello", "new": "bye"})
     assert "hello" in (root / "src" / "app.py").read_text(encoding="utf-8")
 
     allowed = PermissionManager(elevated=True, approver=lambda request: True)
     WriteFileTool(guard, allowed).run({"path": "new.txt", "content": "new"})
     assert (root / "new.txt").read_text(encoding="utf-8") == "new"
-    ApplyPatchTool(guard, allowed).run(
-        {"path": "src/app.py", "old": "hello", "new": "bye"}
-    )
+    ApplyPatchTool(guard, allowed).run({"path": "src/app.py", "old": "hello", "new": "bye"})
     assert "bye" in (root / "src" / "app.py").read_text(encoding="utf-8")
     with pytest.raises(ToolError, match="exactly once"):
-        ApplyPatchTool(guard, allowed).run(
-            {"path": "src/app.py", "old": "absent", "new": "x"}
-        )
+        ApplyPatchTool(guard, allowed).run({"path": "src/app.py", "old": "absent", "new": "x"})
     with pytest.raises(ToolError):
         WriteFileTool(guard, allowed).run({"path": ".env", "content": "x"})
 
@@ -146,9 +140,7 @@ def test_command_tool_rejects_shell_hosts_and_limits_argv(tmp_path):
         tool.run({"argv": ["python", "x" * 5000]})
 
 
-def test_command_tool_runs_without_shell_and_strips_sensitive_environment(
-    tmp_path, monkeypatch
-):
+def test_command_tool_runs_without_shell_and_strips_sensitive_environment(tmp_path, monkeypatch):
     root = _workspace(tmp_path)
     permissions = PermissionManager(elevated=True, approver=lambda request: True)
     tool = RunCommandTool(WorkspaceGuard(root), permissions)
@@ -181,9 +173,7 @@ def test_command_tool_times_out_and_reports_bounded_output(tmp_path):
         }
     )
     assert "[stream truncated]" in output
-    output = tool.run(
-        {"argv": [sys.executable, "-c", "import time;time.sleep(3)"], "timeout": 1}
-    )
+    output = tool.run({"argv": [sys.executable, "-c", "import time;time.sleep(3)"], "timeout": 1})
     assert "[timed out after 1s]" in output
 
 
@@ -193,9 +183,7 @@ def test_command_tool_honours_cancellation(tmp_path):
     cancel = threading.Event()
     cancel.set()
     tool = RunCommandTool(WorkspaceGuard(root), permissions, lambda: cancel)
-    output = tool.run(
-        {"argv": [sys.executable, "-c", "import time;time.sleep(3)"], "timeout": 30}
-    )
+    output = tool.run({"argv": [sys.executable, "-c", "import time;time.sleep(3)"], "timeout": 30})
     assert "[cancelled]" in output
 
 

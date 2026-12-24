@@ -170,6 +170,4 @@ def test_invalid_payloads_and_missing_keys_are_reported(monkeypatch):
 
 def test_build_provider_selects_the_protocol():
     assert isinstance(build_provider(_config(), "sk-test"), OpenAIProvider)
-    assert isinstance(
-        build_provider(_config(protocol="anthropic"), "sk-test"), AnthropicProvider
-    )
+    assert isinstance(build_provider(_config(protocol="anthropic"), "sk-test"), AnthropicProvider)

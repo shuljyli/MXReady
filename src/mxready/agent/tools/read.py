@@ -83,8 +83,7 @@ class ReadFileTool:
         if not selected:
             return "(no lines in this range)"
         numbered = [
-            f"{number:>6}  {safe_text(line)}"
-            for number, line in enumerate(selected, start=offset)
+            f"{number:>6}  {safe_text(line)}" for number, line in enumerate(selected, start=offset)
         ]
         suffix = ""
         if offset - 1 + limit < len(lines):
@@ -129,9 +128,7 @@ class ListDirTool:
             for name in directories:
                 if count >= 500:
                     break
-                entries.append(
-                    f"d  {safe_text((current / name).relative_to(path).as_posix())}"
-                )
+                entries.append(f"d  {safe_text((current / name).relative_to(path).as_posix())}")
                 count += 1
             for name in sorted(files):
                 if count >= 500:
@@ -184,9 +181,7 @@ class SearchTextTool:
         pattern = text_argument(arguments, "glob", required=False, limit=256)
         if pattern and (".." in pattern or "/" in pattern or "\\" in pattern):
             raise ToolError("The glob must be a file name pattern")
-        maximum = int_argument(
-            arguments, "max_results", default=50, minimum=1, maximum=MAX_RESULTS
-        )
+        maximum = int_argument(arguments, "max_results", default=50, minimum=1, maximum=MAX_RESULTS)
         needle = query.casefold()
         results: list[str] = []
         scanned = 0
@@ -249,9 +244,7 @@ class ReportSummaryTool:
     description = "Summarize the scan report currently open in the MXReady scan workspace."
     parameters = {"type": "object", "properties": {}, "additionalProperties": False}
 
-    def __init__(
-        self, report_provider: Callable[[], ScanReport | None], language: str
-    ) -> None:
+    def __init__(self, report_provider: Callable[[], ScanReport | None], language: str) -> None:
         self.report_provider = report_provider
         self.language = language
 

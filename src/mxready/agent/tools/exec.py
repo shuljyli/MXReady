@@ -177,9 +177,7 @@ class RunCommandTool:
             ApprovalRequest(
                 tool=self.name,
                 summary=f"run {argv[0]}",
-                detail=(
-                    f"argv: {' '.join(argv)[:900]}\ncwd: {cwd}\ntimeout: {timeout}s"
-                ),
+                detail=(f"argv: {' '.join(argv)[:900]}\ncwd: {cwd}\ntimeout: {timeout}s"),
             )
         )
         creationflags = 0

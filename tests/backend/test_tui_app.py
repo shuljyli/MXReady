@@ -305,9 +305,7 @@ def test_code_workspace_switches_help_elevates_and_returns(tmp_path):
 
             # Opening a modal from an Enter press would make Pilot.press wait for a
             # screen update that never settles, so start the command directly.
-            task = asyncio.create_task(
-                app._execute_code_command(parse_code_command("/elevate"))
-            )
+            task = asyncio.create_task(app._execute_code_command(parse_code_command("/elevate")))
             await _after_refresh(app)
             assert isinstance(app.screen, ApprovalScreen)
             await pilot.press("y")

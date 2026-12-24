@@ -62,9 +62,7 @@ class WriteFileTool:
 
     def run(self, arguments: dict[str, object]) -> str:
         value = text_argument(arguments, "path")
-        content = text_argument(
-            arguments, "content", limit=MAX_WRITE_BYTES
-        )
+        content = text_argument(arguments, "content", limit=MAX_WRITE_BYTES)
         assert content is not None
         if len(content.encode("utf-8")) > MAX_WRITE_BYTES:
             raise ToolError("The content exceeds the 256 KiB write limit")
