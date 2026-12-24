@@ -102,10 +102,17 @@ class AgentSession:
             self.language,
             "针对 CUDA 到 MXMACA 的迁移问题，先查报告。用 finding_detail 核对 #编号 的命中、"
             "行号和引用，区分次数与位置，缺失信息不得猜测。按依据、风险、建议和验证步骤回答。"
+            "迁移排期参考 migration_plan。重扫用 compare_reports，未绑定基线时请用户返回 "
+            "/scan 用 /compare 选择基线。区分新增、消失、保留和级别或次数变化。"
+            "条件不同或未知时不归因于修改。消失不等于修复。"
             "静态结果不能证明硬件兼容，离线验证状态仅为导出时快照。",
             "For CUDA to MXMACA migration, check the report first. Use finding_detail for "
             "#numbers, locations, evidence and references. Distinguish hits from lines. "
             "Never invent missing locations. Give risks, proposed changes and verification steps. "
+            "Use migration_plan to prioritize. For rescans use compare_reports or ask the user "
+            "to select a baseline with /compare in /scan. Separate added, removed, retained, "
+            "severity and count changes. Removal does not prove a fix. Never attribute changes "
+            "to edits under different or unknown analysis conditions. "
             "Static results do not prove compatibility. Hardware status is an export snapshot.",
         )
         return (

@@ -28,8 +28,10 @@ from textual.worker import Worker
 from mxready import __version__
 from mxready.i18n import DEFAULT_LANGUAGE, normalize_language, tr
 from mxready.models import ScanReport, Severity
-from mxready.reporting.comparison import compare_reports, normalize_repository
+from mxready.reporting.comparison import normalize_repository
 from mxready.reporting.finding_detail import finding_detail
+from mxready.reporting.migration import migration_plan
+from mxready.reporting.rescan import Rescan
 from mxready.reporting.source import describe_source, localized_source_label
 from mxready.repository.local import matches_workspace
 from mxready.sanitize import safe_text
@@ -169,6 +171,7 @@ class MXReadyApp(App[None]):
         self._catalog_cancel = asyncio.Event()
         self.last_report: Path | None = None
         self.current_report: ScanReport | None = None
+        self._comparison: Rescan | None = None
         self.history: list[str] = []
         self.busy = False
         self._task_running = False
@@ -1080,13 +1083,9 @@ class MXReadyApp(App[None]):
         self._recent_digests[scan_id] = digest
         if len(self._recent_digests) > 200:
             del self._recent_digests[next(iter(self._recent_digests))]
-        self._invalidate_agent_session()
-        self.agent_elevated = False
+        self._reset_report_conversation()
+        self._comparison = None
         self._report_only = True
-        self.code_history.clear()
-        self._code_history_index = 0
-        self._code_history_value = None
-        self._code_draft = ""
         label = self._t("新报告对话", "New report conversation")
         repo = report.repository
         self._transcripts["code"].append(
@@ -1098,6 +1097,25 @@ class MXReadyApp(App[None]):
                 style=_ACCENT,
             )
         )
+
+    def _reset_report_conversation(self) -> None:
+        self._invalidate_agent_session()
+        self.agent_elevated = False
+        self.code_history.clear()
+        self._code_history_index = 0
+        self._code_history_value = None
+        self._code_draft = ""
+
+    def _set_comparison(self, comparison: Rescan | None) -> None:
+        if self._comparison is comparison:
+            return
+        self._reset_report_conversation()
+        self._comparison = comparison
+        if comparison is None:
+            label = self._t("已解除基线", "Baseline detached")
+        else:
+            label = self._t("重扫基线", "Rescan baseline") + f" · {comparison.baseline.scan_id}"
+        self._transcripts["code"].append(Text(f"\n── {label} ──", style=_ACCENT))
 
     async def _check_report_scope(self) -> None:
         report = self.current_report
@@ -1205,11 +1223,13 @@ class MXReadyApp(App[None]):
                 )
             )
         report = self.current_report
+        comparison = self._comparison
         if report is not None:
             scope = (
                 self._t(
-                    "仅当前报告的摘要、发现、证据和引用",
-                    "Only the current report summary, findings, evidence and references",
+                    ("当前报告" if comparison else "仅当前报告") + "的摘要、发现、证据、计划和引用",
+                    ("Current report" if comparison else "Only the current report")
+                    + " summary, findings, evidence, plan and references",
                 )
                 if self._report_only
                 else self._t(
@@ -1217,6 +1237,12 @@ class MXReadyApp(App[None]):
                     "Current report, workspace files and tool results",
                 )
             )
+            if comparison is not None:
+                scan_id = comparison.baseline.scan_id
+                scope += self._t(
+                    f"\n另含基线 {scan_id} 的扫描信息、规则、路径、行号、级别和次数。",
+                    f"\nBaseline {scan_id} · scan metadata, rules, paths, lines, levels and counts",
+                )
             allowed = await self._approve_action(
                 tool="report",
                 summary=self._t("开始报告对话", "Start report conversation"),
@@ -1249,6 +1275,7 @@ class MXReadyApp(App[None]):
                 permissions,
                 lambda: self._code_cancel,
                 report_only=self._report_only,
+                comparison=comparison,
             )
         )
         chat = build_provider(provider, key)
@@ -1421,6 +1448,8 @@ class MXReadyApp(App[None]):
             )
         elif command.name == "help":
             self._help()
+        elif command.name == "plan":
+            await self._show_plan(command.target)
         elif command.name == "clear":
             self.action_clear()
         elif command.name == "new":
@@ -1708,10 +1737,42 @@ class MXReadyApp(App[None]):
         except ValueError as error:
             self._write(str(error), "#f2b47e")
 
+    async def _show_plan(self, target: str | None) -> None:
+        report = self.current_report
+        if report is None:
+            self._write(
+                self._t(
+                    "请先在扫描工作区用 /report 打开报告。",
+                    "Open a report with /report in the scan workspace first.",
+                ),
+                "#f2b47e",
+            )
+            return
+        try:
+            page = await asyncio.to_thread(
+                migration_plan, report, int(target or "1"), self.language
+            )
+        except ValueError as error:
+            self._write(str(error), "#f2b47e")
+            return
+        if not self._shutting_down and report is self.current_report:
+            self._write(page)
+            if self.workspace_mode == "scan":
+                self._write(
+                    self._t(
+                        "证据 /detail <编号> · /code 解释优先级 · /compare <旧报告>",
+                        "Evidence /detail <n> · /code Explain priorities · /compare <baseline>",
+                    ),
+                    _MUTED,
+                )
+
     async def _execute(self, command: Command) -> None:
         self._output_buffer = ""
         try:
-            if command.name == "reports":
+            if command.name == "plan":
+                await self._show_plan(command.target)
+                await self._remember(command)
+            elif command.name == "reports":
                 await self._reports(command)
                 await self._remember(command)
             elif command.name == "compare":
@@ -1988,6 +2049,13 @@ class MXReadyApp(App[None]):
                 "#f2b47e",
             )
         self._render_report_sidebar()
+        self._write(
+            self._t(
+                "迁移计划 /plan · 与基线对比 /compare",
+                "Migration plan /plan · Review changes /compare",
+            ),
+            _ACCENT,
+        )
         self._render_findings(finding_page)
         self._state_warning()
 
@@ -2233,6 +2301,11 @@ class MXReadyApp(App[None]):
         )
 
     async def _compare(self, command: Command) -> None:
+        # A failed or cancelled replacement must never leave a stale baseline available.
+        self._set_comparison(None)
+        if command.reset:
+            self._write(self._t("已解除重扫基线。", "Rescan baseline detached."), _MUTED)
+            return
         if command.target is None:
             if self.current_report is None:
                 raise ValueError(
@@ -2246,16 +2319,18 @@ class MXReadyApp(App[None]):
         self.view_generation += 1
         generation = self.view_generation
         current = self.current_report
+        digest = self._digest
 
-        def compare():
+        def compare() -> tuple[Rescan, bool]:
             baseline = read_report(
                 resolve_path(command.target or "", self.project_dir), self.language
             )
-            after = (
-                read_report(resolve_path(command.current, self.project_dir), self.language)
-                if command.current
-                else current
-            )
+            after = current
+            bind = True
+            if command.current:
+                loaded = load_report(resolve_path(command.current, self.project_dir), self.language)
+                after = loaded.report
+                bind = current is not None and digest == loaded.digest
             if after is None:
                 raise ValueError(
                     tr(
@@ -2264,20 +2339,36 @@ class MXReadyApp(App[None]):
                         "Open the current report first, or provide two JSON paths.",
                     )
                 )
-            return baseline, after, compare_reports(baseline, after)
+            return Rescan(baseline, after), bind
 
-        baseline, after, difference = await asyncio.to_thread(compare)
+        comparison, bind = await asyncio.to_thread(compare)
         if not self._valid_view(generation) or self._cancel.is_set():
             return
+        self._write(comparison.summary(self.language), _ACCENT)
+        if bind:
+            self._set_comparison(comparison)
+            self._write(
+                self._t(
+                    "基线已选定。/code 解释重扫差异 · /compare --reset 解除基线",
+                    "Baseline selected. /code Explain changes · /compare --reset to detach",
+                ),
+                _MUTED,
+            )
+        else:
+            self._write(
+                self._t(
+                    "仅查看。要让助手分析，请先 /report 打开后一份报告，再 /compare 前一份。",
+                    "View only. For assistant access, use /report <after> then /compare <before>.",
+                ),
+                _MUTED,
+            )
 
         def closed(_: None) -> None:
             if self._valid_view(generation):
                 self.view_generation += 1
                 self.query_one("#command", Input).focus()
 
-        self.push_screen(
-            ComparisonScreen(baseline, after, difference, language=self.language), closed
-        )
+        self.push_screen(ComparisonScreen(comparison, language=self.language), closed)
 
     def _help(self) -> None:
         table = Table(box=None, padding=(0, 2, 1, 0), show_header=False)

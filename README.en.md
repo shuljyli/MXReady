@@ -241,6 +241,16 @@ Use `/detail 6` and `/detail 6 2` to inspect 18 hits on 9 distinct starting line
 The optional `/code Explain finding #6` shows the destination and data scope before the first request.
 Changing reports isolates model conversations. Unverified workspaces expose only report queries.
 
+Use `/plan` offline for prioritized migration tasks, finding numbers and validation steps.
+Try the [before and after reports](examples/reports/rescan/README.md) in the scan workspace.
+Press Esc to close the comparison, then optionally use `/code Explain changes and next checks`.
+Use `/compare --reset` in the scan workspace to detach the baseline.
+
+```text
+/report examples/reports/rescan/causal-conv1d-after.json
+/compare examples/reports/rescan/causal-conv1d-before.json
+```
+
 The terminal also offers an optional code workspace where you supply your own
 OpenAI-compatible or Anthropic Messages endpoint, model and API key. No vendor key, default
 endpoint or telemetry is built in.

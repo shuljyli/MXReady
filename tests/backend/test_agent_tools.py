@@ -203,6 +203,7 @@ def test_report_tools_report_when_no_scan_is_open(tmp_path):
         "report_summary",
         "search_findings",
         "finding_detail",
+        "migration_plan",
         "write_file",
         "apply_patch",
         "run_command",

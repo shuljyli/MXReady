@@ -26,8 +26,9 @@ COMMANDS = {
         "搜索筛选发现，每页五项",
     ),
     "detail": ("<ID> [page]", "查看一条发现的逐次证据和引用"),
+    "plan": ("[page]", "离线生成当前报告的迁移计划"),
     "reports": ("[--query 词] [--batch ID] [--all-projects]", "选择已登记报告与批次结果"),
-    "compare": ("[基线JSON] [当前JSON]", "同仓库离线报告对比"),
+    "compare": ("[基线JSON] [当前JSON] | --reset", "对比重扫结果，或解除当前基线"),
     "bundle": ("[JSON路径]", "生成验证 ZIP，默认最近一次结果"),
     "output": ("[目录]", "查看或设置报告输出目录"),
     "code": ("[消息]", "进入只读 AI 代码工作区"),
@@ -45,8 +46,9 @@ _ENGLISH_DESCRIPTIONS = {
     "report": "Open a report; defaults to the latest result",
     "findings": "Search and filter findings, five per page",
     "detail": "Inspect one finding, its occurrences and references",
+    "plan": "Build an offline migration plan for the current report",
     "reports": "Select registered reports and batch results",
-    "compare": "Compare offline reports from the same repository",
+    "compare": "Review a rescan or detach the baseline",
     "bundle": "Build a verification ZIP; defaults to the latest result",
     "output": "View or set the report output directory",
     "code": "Enter the read-only AI code workspace",
@@ -66,6 +68,7 @@ def command_catalog(language: str = DEFAULT_LANGUAGE) -> dict[str, tuple[str, st
 
 
 CODE_COMMANDS = {
+    "plan": COMMANDS["plan"],
     "code": ("[消息]", "发送消息给代码助手"),
     "scan": ("", "切回扫描工作区"),
     "help": ("", "查看 code 工作区命令"),
@@ -86,6 +89,7 @@ CODE_COMMANDS = {
 }
 
 _CODE_ENGLISH_DESCRIPTIONS = {
+    "plan": _ENGLISH_DESCRIPTIONS["plan"],
     "code": "Send a message to the code assistant",
     "scan": "Switch back to the scan workspace",
     "help": "View code workspace commands",
@@ -141,6 +145,15 @@ class CodeCommand:
 class ScanJob:
     arguments: tuple[str, ...]
     output_dir: Path
+
+
+def _positive_number(value: str | None, language: str) -> None:
+    if value is not None and (
+        len(value) > 8 or not value.isascii() or not value.isdecimal() or int(value) < 1
+    ):
+        raise ValueError(
+            tr(language, "编号和页码必须为正整数。", "Use positive integers for number and page.")
+        )
 
 
 class _Parser(argparse.ArgumentParser):
@@ -205,6 +218,7 @@ def parse_command(value: str, language: str = DEFAULT_LANGUAGE) -> Command:
         "bundle",
         "output",
         "findings",
+        "plan",
         "compare",
         "lang",
     }:
@@ -217,6 +231,7 @@ def parse_command(value: str, language: str = DEFAULT_LANGUAGE) -> Command:
         parser.add_argument("--ref")
     if name == "compare":
         parser.add_argument("current", nargs="?")
+        parser.add_argument("--reset", action="store_true")
     if name == "detail":
         parser.add_argument("target")
         parser.add_argument("page", nargs="?")
@@ -254,18 +269,11 @@ def parse_command(value: str, language: str = DEFAULT_LANGUAGE) -> Command:
                 )
             args["target"] = normalized
         return Command(name=name, **args)
-    if name == "detail":
-        for value in (args["target"], args["page"]):
-            if value is not None and (
-                len(value) > 8 or not value.isascii() or not value.isdecimal() or int(value) < 1
-            ):
-                raise ValueError(
-                    tr(
-                        language,
-                        "编号和页码必须为正整数。",
-                        "Use positive integers for number and page.",
-                    )
-                )
+    if name in {"detail", "plan"}:
+        _positive_number(args["target"], language)
+        _positive_number(args.get("page"), language)
+    if name == "compare" and args["reset"] and args["target"] is not None:
+        raise ValueError(tr(language, "--reset 不能与报告路径混用。", "Omit paths with --reset."))
     if name == "findings":
         if args.get("reset") and any(
             args.get(k) is not None for k in ("target", "severity", "rule", "file", "query")
@@ -348,10 +356,13 @@ def parse_code_command(value: str, language: str = DEFAULT_LANGUAGE) -> CodeComm
         parser.add_argument("--protocol", choices=("openai", "anthropic"))
         parser.add_argument("--base-url")
         parser.add_argument("--model")
-    elif name in {"code", "model", "lang"}:
+    elif name in {"code", "model", "lang", "plan"}:
         parser.add_argument("target", nargs="?")
     args = vars(parser.parse_args(parts[1:]))
     target = args.get("target")
+    if name == "plan":
+        _positive_number(target, language)
+        return CodeCommand(name=name, target=target)
     if name == "code":
         if target is not None and len(target) > 32768:
             raise ValueError(

@@ -1,5 +1,6 @@
 """Bounded report selection and comparison views; no filesystem/DB work here."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from rich.text import Text
@@ -12,8 +13,8 @@ from textual.widgets import Button, Input, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
 
 from mxready.i18n import DEFAULT_LANGUAGE, normalize_language, tr
-from mxready.models import Finding, ScanReport
-from mxready.reporting.comparison import ReportDifference
+from mxready.models import Finding
+from mxready.reporting.rescan import Rescan
 from mxready.reporting.source import describe_source
 from mxready.sanitize import safe_text
 
@@ -241,15 +242,15 @@ class ComparisonScreen(ModalScreen[None]):
 
     def __init__(
         self,
-        baseline: ScanReport,
-        current: ScanReport,
-        difference: ReportDifference,
+        comparison: Rescan,
         language: str = DEFAULT_LANGUAGE,
     ) -> None:
         super().__init__()
         self.language = normalize_language(language) or DEFAULT_LANGUAGE
         self.groups = _comparison_groups(self.language)
-        self.baseline, self.current, self.difference = baseline, current, difference
+        self.baseline, self.current = comparison.baseline, comparison.current
+        self.difference = comparison.difference
+        self.summary = comparison.summary(self.language)
         self.group, self.page = 0, 1
         self._bindings = _merge_bindings(self._bindings, _comparison_bindings(self.language))
 
@@ -277,13 +278,7 @@ class ComparisonScreen(ModalScreen[None]):
             tuple(c.after for c in diff.changes if c.count_changed),
         )[self.group]
 
-    def _render_page(self) -> None:
-        log = self.query_one("#difference", RichLog)
-        log.clear()
-
-        def write(value: str) -> None:
-            log.write(Text(safe_text(value[:8192])))
-
+    def _write_sources(self, write: Callable[[str], None]) -> None:
         baseline_label = tr(self.language, "基线", "Baseline")
         current_label = tr(self.language, "当前", "Current")
         for side, report in ((baseline_label, self.baseline), (current_label, self.current)):
@@ -297,8 +292,11 @@ class ComparisonScreen(ModalScreen[None]):
                     f"Scanned {report.scanned_at.isoformat()} · {source.label}",
                 )
             )
+            write(source.explanation)
             for label, value in source.fields:
                 write(f"{label}: {value}")
+            for warning in source.warnings:
+                write(warning)
             if report.coverage:
                 write(
                     tr(
@@ -315,29 +313,20 @@ class ComparisonScreen(ModalScreen[None]):
                 )
             else:
                 write(tr(self.language, "扫描范围未记录", "Scan scope not recorded"))
-        diff = self.difference
-        write(
-            tr(
-                self.language,
-                f"分析条件: {diff.conditions_status}；来源差异单独展示。",
-                f"Analysis conditions: {diff.conditions_status}; source differences are shown "
-                "separately.",
-            )
-        )
-        for condition in diff.condition_differences:
+        for condition in self.difference.condition_differences:
             write(
                 f"{condition.field}: {str(condition.before)[:1200]} → {str(condition.after)[:1200]}"
             )
-        for warning in (*diff.condition_warnings, *diff.source_warnings):
-            write(warning)
-        write(
-            tr(
-                self.language,
-                "消失不等于已修复；排除、规则及扫描范围均可能影响结果。级别与次数变化可重叠。",
-                "Removed does not mean fixed; exclusions, rules, and scan scope can all affect "
-                "results. Severity and count changes may overlap.",
-            )
-        )
+
+    def _render_page(self) -> None:
+        log = self.query_one("#difference", RichLog)
+        log.clear()
+
+        def write(value: str) -> None:
+            log.write(Text(safe_text(value[:8192])))
+
+        write(self.summary)
+        diff = self.difference
         items = self._items()
         pages = max(1, (len(items) + 4) // 5)
         self.page = max(1, min(self.page, pages))
@@ -375,6 +364,8 @@ class ComparisonScreen(ModalScreen[None]):
                     f"Recommendation: {item.recommendation[:1000]}",
                 )
             )
+        write(tr(self.language, "\n来源和扫描范围", "\nSources and scan scope"))
+        self._write_sources(write)
         self.query_one("#compare-page", Static).update(
             tr(
                 self.language,

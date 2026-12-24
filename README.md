@@ -205,6 +205,16 @@ CI 配置覆盖三系统的 Python 3.11 / 3.12 / 3.13 自动化测试，实际�
 可选的 `/code 解释发现 #6` 会在首次发送前展示接收端和数据范围。更换报告内容会隔离对话，
 无法核对本地源码时模型仅能查询报告。
 
+输入 `/plan` 可以离线查看有优先级的迁移任务、对应发现和验收步骤。
+要检查修改效果，可用[补丁前后的示例报告](examples/reports/rescan/README.md)试一遍。
+先打开修改后的报告，再选修改前的报告作基线。按 Esc 关闭对比窗口后，可选用
+`/code 解释这次重扫的差异，列出下一步复核项`，或用 `/compare --reset` 解除基线。
+
+```text
+/report examples/reports/rescan/causal-conv1d-after.json
+/compare examples/reports/rescan/causal-conv1d-before.json
+```
+
 终端提供可选的 BYOK（Bring Your Own Key）代码工作区。程序不内置任何厂商
 Key、默认端点或遥测。安装 `.[agent]` 后，用 `mxready --code` 直接启动，或使用独立命令：
 

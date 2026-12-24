@@ -4,15 +4,10 @@ from __future__ import annotations
 
 from mxready.i18n import DEFAULT_LANGUAGE, tr
 from mxready.models import ScanReport
-from mxready.sanitize import safe_text
+from mxready.sanitize import bounded_field as _clip
 
 HITS_PER_PAGE = 10
 REFERENCES_PER_PAGE = 5
-
-
-def _clip(text: str, limit: int) -> str:
-    value = safe_text(text[:limit]).replace("\n", r"\n").replace("\t", r"\t")
-    return value[:limit] + ("…" if len(text) > limit or len(value) > limit else "")
 
 
 def finding_detail(

@@ -146,7 +146,12 @@ def test_agent_never_mixes_report_histories_or_unverified_local_files(tmp_path, 
 
             await ask("causal-conv1d", "first question")
             assert len(calls) == 2
-            assert calls[-1][1] == {"report_summary", "search_findings", "finding_detail"}
+            assert calls[-1][1] == {
+                "report_summary",
+                "search_findings",
+                "finding_detail",
+                "migration_plan",
+            }
             assert "Dao-AILab" in calls[-1][0][-1]
             await ask("causal-conv1d", "follow up")
             assert "first question" in calls[-1][0]
