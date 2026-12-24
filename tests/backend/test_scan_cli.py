@@ -383,7 +383,8 @@ def test_cli_reports_missing_git_identity_without_traceback(
 
 
 def test_scp_and_ssh_remotes_become_https_urls() -> None:
-    normalize = scan_repository._normalize_remote_url
+    from mxready.repository.local import normalize_remote_url as normalize
+
     assert normalize("git@github.com:owner/repo.git") == "https://github.com/owner/repo.git"
     assert normalize("ssh://git@gitee.com/owner/repo.git") == "https://gitee.com/owner/repo.git"
     assert normalize("https://github.com/owner/repo") == "https://github.com/owner/repo"

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import subprocess
 import sys
 from collections.abc import Sequence
 from contextlib import ExitStack
@@ -12,7 +11,7 @@ from uuid import uuid4
 from mxready import __version__
 from mxready.config import Settings
 from mxready.errors import MxReadyError
-from mxready.models import AnalysisWarning, ScanReport, ScanSource
+from mxready.models import AnalysisWarning, ScanReport
 from mxready.reporting.badge import render_badge
 from mxready.reporting.comparison import new_blockers
 from mxready.reporting.markdown import render_markdown
@@ -20,16 +19,11 @@ from mxready.reporting.sarif import render_sarif
 from mxready.reporting.terminal import print_terminal
 from mxready.reporting.terminal import terminal_summary as _terminal_summary
 from mxready.repository.identity import parse_repository_url
+from mxready.repository.local import detect_commit, detect_repository_url, source_state
 from mxready.scanning.analyzer import ScanAnalyzer
 from mxready.scanning.rule_loader import load_rule_catalog
 
 _COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}$")
-_SCP_LIKE_REMOTE = re.compile(
-    r"^(?:[^@/:]+@)?(?P<host>[A-Za-z0-9._-]*\.[A-Za-z0-9-]+):(?P<path>[A-Za-z0-9._~/-]+)$"
-)
-_SSH_URL_REMOTE = re.compile(
-    r"^ssh://(?:[^@/]+@)?(?P<host>[A-Za-z0-9._-]+)/(?P<path>[A-Za-z0-9._~/-]+)$"
-)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -37,10 +31,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         baseline = _load_baseline(arguments.baseline, fail_on=arguments.fail_on)
         repository_root = _local_repository(arguments.local_path)
-        commit = _commit_sha(arguments.commit or _detect_commit(repository_root))
-        source = _source_state(repository_root, commit)
+        commit = _commit_sha(arguments.commit or detect_commit(repository_root))
+        source = source_state(repository_root, commit)
         identity = parse_repository_url(
-            arguments.repo_url or _detect_repository_url(repository_root)
+            arguments.repo_url or detect_repository_url(repository_root)
         )
         settings = Settings.from_env()
         report = ScanAnalyzer(
@@ -57,7 +51,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             stage_callback=lambda status: None,
             source=source,
         )
-        if _source_state(repository_root, commit) != source:
+        if source_state(repository_root, commit) != source:
             raise ValueError("Local HEAD or worktree state changed during the scan; retry it")
         if source.kind != "git-commit":
             report = report.model_copy(
@@ -153,84 +147,6 @@ def _commit_sha(value: str) -> str:
     if not _COMMIT_PATTERN.fullmatch(value):
         raise ValueError("Commit must be a 40-character lowercase hexadecimal SHA.")
     return value
-
-
-def _run_git(repository_root: Path, *arguments: str, required: bool = False) -> str:
-    """在只读模式下询问本地仓库；git 不可用或命令失败时返回空字符串。"""
-    try:
-        completed = subprocess.run(
-            ("git", "-C", str(repository_root), *arguments),
-            capture_output=True,
-            check=False,
-            encoding="utf-8",
-            errors="replace",
-            shell=False,
-            text=True,
-            timeout=10,
-        )
-    except (OSError, subprocess.SubprocessError):
-        if required:
-            raise ValueError("Cannot verify the local Git worktree state") from None
-        return ""
-    if required and completed.returncode != 0:
-        raise ValueError("Cannot verify the local Git worktree state")
-    return completed.stdout.strip() if completed.returncode == 0 else ""
-
-
-def _source_state(repository_root: Path, commit: str) -> ScanSource:
-    git_root = _run_git(repository_root, "rev-parse", "--show-toplevel")
-    if not git_root or Path(git_root).resolve() != repository_root:
-        # Fixture/subdirectory scans must not inherit an enclosing checkout's identity.
-        return ScanSource(kind="declared-directory")
-    head = _run_git(repository_root, "rev-parse", "HEAD")
-    if not head:
-        return ScanSource(kind="declared-directory")
-    if head != commit:
-        raise ValueError("Declared --commit does not match the local HEAD")
-    status = _run_git(
-        repository_root,
-        "status",
-        "--porcelain",
-        "--untracked-files=all",
-        "--ignore-submodules=none",
-        required=True,
-    )
-    return ScanSource(
-        kind="working-tree" if status else "git-commit", actual_commit=head, dirty=bool(status)
-    )
-
-
-def _detect_commit(repository_root: Path) -> str:
-    commit = _run_git(repository_root, "rev-parse", "HEAD")
-    if not commit:
-        raise ValueError(
-            "Cannot resolve the local HEAD (git rev-parse HEAD failed); "
-            "pass --commit with a 40-character commit SHA."
-        )
-    return commit
-
-
-def _detect_repository_url(repository_root: Path) -> str:
-    remote = _run_git(repository_root, "remote", "get-url", "origin")
-    normalized = _normalize_remote_url(remote)
-    if not normalized.startswith("https://"):
-        raise ValueError(
-            "Cannot resolve a public origin remote (git remote get-url origin failed); "
-            "pass --repo-url with a GitHub/Gitee HTTPS URL."
-        )
-    return normalized
-
-
-def _normalize_remote_url(value: str) -> str:
-    """把 SSH 形式的 origin 地址转成 parse_repository_url 接受的 HTTPS 形式。"""
-    candidate = value.strip()
-    if "://" in candidate:
-        match = _SSH_URL_REMOTE.fullmatch(candidate) if candidate.startswith("ssh://") else None
-    else:
-        match = _SCP_LIKE_REMOTE.fullmatch(candidate)
-    if match is None:
-        return candidate
-    return f"https://{match.group('host')}/{match.group('path')}"
 
 
 def _write_outputs(output_dir: Path, stem: str, report: ScanReport) -> str:

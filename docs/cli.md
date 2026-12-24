@@ -1,14 +1,16 @@
 # MXReady 命令行使用
 
-`mxready`、`mxready-scan`、`mxready-scan-public`、`mxready-build-bundle`、`mxready-scan-batch`、`mxready-mcp`
-与 `mxready-runner` 随安装包和开发环境提供（安装方式见[安装与发布方案](installation.md)）。
+`mxready`、`mxready-agent`、`mxready-scan`、`mxready-scan-public`、`mxready-build-bundle`、
+`mxready-scan-batch`、`mxready-mcp` 与 `mxready-runner` 随安装包和开发环境提供
+（安装方式见[安装与发布方案](installation.md)）。
 本地 CLI 只用于开发者信任的本地目录；公开 Web API 不接受本地路径。
-所有命令只读分析被扫描代码，不导入、安装、构建或执行它；分析边界与 Web 服务一致。
+扫描命令与 Web 只读分析源码。可选的本地代码工作区可在提权并逐次批准后修改文件或执行命令。
+真机验证命令由用户在受控主机上单独运行。
 
 ## 全屏交互终端（mxready）
 
 这是一个持续命令输入的终端工作区：中间滚动查看输出与建议，底部输入命令，右侧显示项目、
-任务和最近报告；终端变窄时侧栏自动隐藏。使用确定的扫描命令，不接入语言模型。
+任务和最近报告；终端变窄时侧栏自动隐藏。本地扫描和报告浏览均可离线使用，不调用语言模型。
 
 ```bash
 # 从当前源码安装全屏终端
@@ -16,6 +18,7 @@ python -m pip install -e ".[tui]"
 mxready
 mxready /path/to/project --output-dir ./reports
 mxready /path/to/project --no-state  # 本次不读写历史或报告目录索引
+mxready --lang en /path/to/project    # 本次会话使用英文界面（zh|en）
 # 源码开发环境（Windows 使用 .venv\Scripts\python.exe）
 python -m pip install -e ".[dev]"
 .venv/bin/python -m mxready
@@ -35,10 +38,14 @@ CI 三系统自动化结果以对应提交的 Checks 为准，不替代目标终
 | `/batch <清单文件或URL>` | 批量扫描，清单沿用下方 `mxready-scan-batch` 格式 |
 | `/report [JSON路径]` | 打开报告；无当前报告时尝试恢复当前项目最近一次成功访问的报告 |
 | `/findings [页码] [--severity blocker\|warning\|info\|all] [--rule ID] [--file 路径片段] [--query 词] [--reset]` | 搜索筛选发现，每页五项 |
+| `/detail <编号> [页码]` | 查看发现的逐次位置、证据、建议和引用，编号与筛选无关 |
+| `/plan [页码]` | 根据整份报告离线生成迁移任务，每页五项 |
 | `/reports [--query 词] [--batch ID] [--all-projects]` | 显式选择已登记报告或批次结果，每页二十条 |
-| `/compare [基线JSON] [当前JSON]` | 对比同仓库报告；单路径与当前报告比较，无参数选择基线 |
+| `/compare [基线JSON] [当前JSON]` | 对比同仓库报告，单路径与当前报告比较，无参数选择基线 |
+| `/compare --reset` | 解除选定的基线，保留当前报告 |
 | `/bundle [JSON路径]` | 生成验证 ZIP，默认最近一次报告 |
 | `/output [目录]` | 查看或设置后续任务的输出目录 |
+| `/lang [zh\|en]` | 查看或切换界面语言；无参数时在中/英之间切换，选择会保存到状态库 |
 | `/help` | 查看全部命令 |
 | `/clear` | 清空屏幕，保留文件与命令历史 |
 | `/cancel` | 取消当前任务并终止子进程树 |
@@ -52,6 +59,8 @@ CI 三系统自动化结果以对应提交的 Checks 为准，不替代目标终
 
 键盘操作：输入 `/` 显示命令建议，↑↓ 选择、Tab 补全；无建议时 ↑↓ 浏览恢复的历史及本次输入。
 Enter 执行命令，Ctrl+P 打开可搜索命令面板，PgUp/PgDn 滚动结果，Esc 收起建议。
+`/lang` 无参数时在中/英之间切换；也可用 `/lang zh|en`，或启动时传 `--lang zh|en`。
+界面语言默认中文，选择保存到 TUI 状态库并在重启后恢复；`--lang` 只影响本次会话且优先于保存值。
 Ctrl+C 中断当前任务（空闲时清空输入），Ctrl+L 清屏，Ctrl+Q 退出。
 选择器中 ↑↓ 导航、Enter 打开、Tab 搜索、PgUp/PgDn 翻页、Esc 关闭并返回输入焦点；
 长条目可按 `i` 打开完整缓存摘要并用 ↑↓ / PgUp/PgDn 滚动，Esc 返回列表。
@@ -76,6 +85,111 @@ JSON 报告最多读取 20 MiB，兼容缺少 coverage / occurrences 的旧报�
 
 全屏入口要求 stdin / stdout 为终端。CI、管道与脚本请继续使用下方单次命令；
 `mxready --help` 与 `mxready --version` 可在非交互环境使用，且无需安装 Textual。
+
+### 从迁移计划到重扫复核
+
+从仓库根目录启动终端，依次输入以下命令。全程可以离线操作。
+
+```text
+/report examples/reports/rescan/causal-conv1d-after.json
+/plan
+/detail 1
+/compare examples/reports/rescan/causal-conv1d-before.json
+```
+
+`/plan` 不受当前筛选影响。相同规则 ID、版本、风险级别和类别的发现合成一项任务。
+先看阻塞，再看警告。同级依次检查构建、依赖、内核语义、运行环境、测试和其他类别，
+同类优先检查影响文件多、命中次数多的任务。提示级发现仍可用 `/findings` 查看。
+每项显示最多三个原报告编号、相对路径、建议和验收步骤。任务排名会随重扫变化，
+用 `/detail` 时请使用当前报告里的 `#` 编号。计划不修改文件或执行验证。
+
+在[示例重扫](../examples/reports/rescan/README.md)中，`setup.py` 的一条警告消失，
+它原来包含 18 次命中。当前计划仍有三项任务。按 Esc 关闭窗口，基线仍可供本次会话查询。
+要请助手复核，可输入 `/code 解释这次重扫的差异，指出需要人工验证的步骤`。
+若已在代码工作区，先用 `/scan` 返回，再用 `/compare --reset` 解除基线。
+
+### AI 代码工作区（`/code` 与 `mxready-agent`）
+
+可以先在扫描工作区体验单条发现的分析。以仓库根目录下的历史样例为例，以下命令均无需 API Key。
+
+```text
+/report examples/reports/causal-conv1d.json
+/findings --rule MXR-ARCH-002
+/detail 6
+/detail 6 2
+```
+
+发现编号从 1 开始，始终对应这份报告中发现的原始顺序。筛选或翻页不会重新编号。
+样例中第 6 项记录了 18 次命中，分布在 9 个不同起始行。每页最多 10 次命中和 5 条引用，
+超长字段以省略号标记。旧报告没有逐次位置时只展示保留的聚合证据。详情不会改变筛选或列表页码。
+
+安装可选的 BYOK（Bring Your Own Key）代码助手后，可用 `/code 解释发现 #6，给出复核步骤` 继续分析。
+用户自行填写 OpenAI 兼容或 Anthropic Messages 端点、模型名与 API Key，程序不内置任何厂商
+Key、默认端点或遥测。它不替代扫描器，也不改变“不执行被扫描仓库代码”的保证。
+
+```bash
+python -m pip install -e ".[agent]"
+mxready-agent /path/to/project         # 独立入口，启动即进入代码工作区
+mxready-agent /path/to/project --lang en
+mxready --code /path/to/project        # 从 mxready 入口直接进入代码工作区
+mxready-agent --agent-dir /secure/agent   # 覆盖配置与审计目录
+```
+
+扫描工作区与代码工作区各自保留输出和输入历史，使用 `/code`、`/scan` 往返切换；
+切换时若任务正在运行会被拒绝，避免输出串台。代码工作区命令：
+
+| 命令 | 用途 |
+| --- | --- |
+| `/code [消息]` | 在扫描工作区进入代码工作区；带消息时立即发送 |
+| `/scan` | 返回扫描工作区（扫描上下文仍然保留） |
+| `/plan [页码]` | 在本地查看当前报告的迁移任务，不向模型发送请求 |
+| `/provider add <名称> --protocol openai\|anthropic --base-url URL --model MODEL` | 添加服务并弹出隐藏输入框录入 API Key |
+| `/provider list` / `use <名称>` / `test [名称]` / `remove <名称>` | 查看、切换、连通性测试与删除服务 |
+| `/model [名称]` | 查看当前模型，或修改当前服务的模型名 |
+| `/permissions` | 查看只读状态、可用工具与审批规则 |
+| `/elevate` / `/restrict` | 提权写文件/执行命令；每次操作仍需逐条批准 / 立即收回 |
+| `/new` | 清空当前对话上下文（不删除配置） |
+| `/clear` | 清空屏幕，保留对话上下文 |
+| `/cancel` | 取消正在进行的模型请求或工具执行 |
+| `/lang [zh\|en]` | 查看或切换界面语言 |
+| `/help` / `/quit` | 代码工作区帮助 / 退出 |
+
+每段报告对话首次发送前，终端会展示接收端、模型、报告 ID 和可请求的数据范围。
+按 Esc 或 n 取消。选择允许后，同一段对话可继续查询报告。切换到内容不同的报告会新建模型对话、
+清空代码输入历史并收回提权。原对话留在终端滚动区，不再发送。相同扫描 ID 对应不同内容时会提示冲突。
+同一份报告在 `/scan` 和 `/code` 之间往返保留上下文。
+
+报告工具包括 `report_summary`、`search_findings`、`finding_detail` 和 `migration_plan`。
+搜索支持 `offset` 和 `max_results`，详情工具按 `number` 和 `page` 查询，计划按 `page` 翻页。
+选定基线后，`compare_reports` 可按组查询，每页八条。默认 `changes` 包括新增、消失和有变化的保留项。
+也可单查 `added`、`removed`、`retained`。两次独立扫描的分析条件确认一致时，
+`blockers` 按 CI 规则列出新增、升级为阻塞或次数增加的阻塞项。仅当前报告的编号可查详情。
+离线报告中的硬件状态仅为导出时快照。当前有效性请在 Web 服务中检查。
+
+终端进入代码工作区、发送报告问题和请求提权时，会核对项目根目录的 Git 来源、提交、
+工作区状态和已索引文件摘要。未通过核对时只提供上述报告工具，无法提权。公开扫描、旧报告或
+仅声明来源的目录可能缺少本地证据。需要读取工作区时，请从目标 Git 仓库根目录启动终端，
+将输出目录设在仓库外，再用 `/scan .` 生成新报告。
+
+没有打开报告或报告与工作区匹配时，额外可用 `read_file`、`list_dir` 和 `search_text`。
+提权后增加 `write_file`、`apply_patch`、`run_command`，三者都要求每次操作单独确认。
+文件访问被限制在启动时的工作区内，拒绝 `..`、绝对路径逃逸、符号链接，以及 `.git`、`.ssh`、
+`.env*`、`.mxready-agent`、`secrets.vault`、`audit.jsonl`、`state.db` 等敏感路径。
+命令以参数数组、`shell=False` 执行，拒绝 `bash`/`cmd.exe`/`powershell` 等 shell 宿主，
+默认超时 60 秒（可设 1–600 秒），stdout/stderr 各截断 16 KiB（合计 40 KiB），并剥离包含 key、
+token、secret、password 等字样的环境变量。提权状态不会跨重启保存。
+
+API Key 优先写入系统凭据库；不可用时回退到 `agent-dir/secrets.vault`，主密码仅在会话内存中，
+使用 scrypt 派生密钥与 AES-GCM 加密。配置 `agent-dir/config.json` 只保存 `key_ref` 和
+Key 的 12 位 SHA-256 指纹，绝不保存明文 Key；Key 也不会进入命令行参数、输入历史、界面回显或
+`agent-dir/audit.jsonl`。`MXREADY_AGENT_API_KEY` 可仅为当前进程提供临时 Key，优先级最高且不落盘。
+默认 `agent-dir` 为用户数据目录下的 `agent/`（与安装目录、Web 数据库分开），
+可用 `--agent-dir` 覆盖；`MXREADY_DATA_DIR` 同时影响默认值。
+
+模型请求使用 HTTPS（仅回环地址允许 HTTP），校验 TLS、忽略代理环境变量、不跟随重定向、
+连接 10 秒、读取 180 秒；请求开始后不自动重试。一次对话最多 8 轮工具调用、20 万 token 预算，
+单条消息最多 32 KiB。详细的密钥、网络、工具与审计边界见[安全模型](security.md)。
+
 
 ### 筛选、历史和报告选择
 
@@ -121,6 +235,9 @@ JSON 报告最多读取 20 MiB，兼容缺少 coverage / occurrences 的旧报�
 分析条件变化允许浏览但警示具体差异；缺少规则摘要时无法确认条件一致。
 “消失”不代表已修复，级别和次数变化可能重叠；CI 基线仍保持原有严格条件。
 对比不写新扫描报告，关闭后保留主报告、筛选和页码。
+传入两个路径时，只有后一份与已打开报告内容一致，才会把基线用于报告对话，其余情况仅供本地查看。
+更换或解除基线会结束原模型会话、清空代码输入历史并收回提权。重新选择失败或取消时不会沿用旧基线。
+对话开始前会再次确认数据范围。更换当前报告内容也会解除基线。
 
 TUI 摘要、对比和 Web 详情区分干净 Git 提交、工作区快照、显式声明目录与未记录来源，
 完整显示关联提交、实际 HEAD、工作区状态和已索引文件集合摘要；未知值不补算，矛盾记录会警示。

@@ -5,6 +5,24 @@
 
 ## [Unreleased]
 
+### Added
+
+- 终端新增离线 `/plan`，按优先级合并迁移任务并列出发现编号和验收步骤。
+- `/compare` 增加重扫摘要、扫描范围变化和后续复核建议。可在确认后请助手解释选定的差异，
+  用 `/compare --reset` 解除基线。附带一对可复查的 causal-conv1d 静态扫描报告。
+- 终端 `/detail <编号> [页码]` 可离线查看逐次证据、行号和引用。模型工具共用同一编号和详情。
+- 报告对话按内容隔离，首次发送前确认接收端和数据范围。来源无法核对时只允许查询报告。
+
+- TUI 新增 `/lang` 与 `--lang` 中英界面切换；语言选择保存到 TUI 状态库并在重启后恢复。
+- 新增可选 `.[agent]` 的 BYOK 代码工作区：`mxready --code` 或独立 `mxready-agent` 启动，
+  通过 `/code` / `/scan` 在扫描与代码两套常驻上下文间切换；支持 OpenAI 兼容与 Anthropic
+  Messages、`/provider add|list|use|test|remove`、`/model`、`/permissions`、`/elevate`、
+  `/restrict`、`/new`、`/cancel`，并用模态框逐次确认写入、补丁与命令执行。
+- Agent 默认只读，工作区路径守卫拒绝逃逸、符号链接与敏感文件；命令以参数数组、
+  `shell=False`、有界输出和进程树终止执行。API Key 优先写入系统凭据库，回退到
+  scrypt + AES-GCM 加密 vault；配置仅保存 Key 引用与指纹，审计日志脱敏并轮转。
+  Web 服务与 runner 不导入 agent，原有“不执行被扫描仓库代码”的保证不变。
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

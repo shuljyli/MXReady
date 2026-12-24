@@ -15,7 +15,7 @@ trouble: where it calls NVIDIA's compiler directly, where it hard-codes "32 thre
 (MetaX uses 64), where it inlines NVIDIA-only assembly, where it depends on libraries that will not
 run. Every finding tells you which file, which line, why it matters, and what to change.
 
-It does not rewrite your code, and it does not produce a "compatibility percentage" — the number of
+The scanner does not rewrite your code, and it does not produce a "compatibility percentage" — the number of
 rules a project hits says nothing about the probability of compatibility. A clean static check only
 means nothing obvious was found; the real answer comes from running it on a MetaX machine.
 
@@ -112,6 +112,7 @@ regenerate the interface contracts.
 | React single-page UI | Available | Vitest + TypeScript strict mode |
 | Batch assessment (`mxready-scan-batch`) | Available | CLI regression |
 | MCP tools (`mxready-mcp`, requires `.[mcp]`) | Available | Backend tests and a real stdio handshake |
+| BYOK AI code workspace (`mxready --code` / `mxready-agent`, requires `.[agent]`) | Available | Agent unit tests and TUI workspace-switch regression |
 | Real MetaX GPU verification | Two redacted runs completed (MetaX C500: `pytorch/extension-cpp` @ `1c325b2`, `causal-conv1d` @ `cd81f04`) | All five runner `inspect` environment checks and the single-GPU smoke all `passed`; the causal-conv1d build used a temporary patch that was not submitted upstream, and every other project still needs its own run |
 
 Engineering status: `ruff`, `mypy`, contract checks and `pytest` are all green (540+ test cases, 90%
@@ -231,7 +232,42 @@ and report files do not sync automatically, and terminal scans do not populate W
 Detailed usage and exit-code conventions for `mxready-scan` (local directories),
 `mxready-scan-public` (public repository evidence), `mxready-build-bundle` (verification bundle),
 `mxready-scan-batch` (batch assessment) and `mxready-mcp` (for coding agents) are in the
-[CLI guide](docs/cli.md). All CLIs analyze read-only and never execute scanned code.
+[CLI guide](docs/cli.md). Scan commands are read-only and never execute scanned code.
+
+### BYOK AI code workspace
+
+From the project root, open `/report examples/reports/causal-conv1d.json` in the scan workspace.
+Use `/detail 6` and `/detail 6 2` to inspect 18 hits on 9 distinct starting lines without an API key.
+The optional `/code Explain finding #6` shows the destination and data scope before the first request.
+Changing reports isolates model conversations. Unverified workspaces expose only report queries.
+
+Use `/plan` offline for prioritized migration tasks, finding numbers and validation steps.
+Try the [before and after reports](examples/reports/rescan/README.md) in the scan workspace.
+Press Esc to close the comparison, then optionally use `/code Explain changes and next checks`.
+Use `/compare --reset` in the scan workspace to detach the baseline.
+
+```text
+/report examples/reports/rescan/causal-conv1d-after.json
+/compare examples/reports/rescan/causal-conv1d-before.json
+```
+
+The terminal also offers an optional code workspace where you supply your own
+OpenAI-compatible or Anthropic Messages endpoint, model and API key. No vendor key, default
+endpoint or telemetry is built in.
+
+```bash
+python -m pip install -e ".[agent]"
+mxready-agent /path/to/project     # standalone entry point, starts in the code workspace
+mxready --code /path/to/project    # or start there from the mxready terminal
+```
+
+`/code` and `/scan` switch between two persistent contexts without discarding either transcript.
+The workspace starts read-only. With no report or a matching checkout, `/elevate` unlocks
+file writes, patches and commands. Each call requires confirmation. Use `/restrict` to revoke access.
+Keys go to the OS keyring or the scrypt + AES-GCM vault, never to argv, history, logs or the
+audit log. The model API is the only network egress. `mxready.agent` is not imported by the Web
+service or runner, so the "never execute scanned repository code" guarantee is unchanged.
+See the [CLI guide](docs/cli.md) and [security model](docs/security.md).
 
 Each local scan gets a fresh ID. If an output name already exists, all four exports append the
 scan ID without hyphens, preserving earlier reports and trusted baselines. The terminal prints
