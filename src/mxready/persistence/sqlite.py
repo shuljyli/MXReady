@@ -208,44 +208,54 @@ class SQLiteStore:
             total = connection.execute(
                 f"SELECT COUNT(DISTINCT repo_url) FROM scan_jobs WHERE {where}", (query,)
             ).fetchone()[0]
+            # Page on job metadata first. Do not materialize off-page JSON or
+            # sort full reports in a SQLite window.
             rows = connection.execute(
-                "SELECT id, repo_url, status, created_at, report_json FROM scan_jobs "
-                f"WHERE {where} ORDER BY created_at DESC, id DESC",
-                (query,),
+                f"""
+                WITH ranked AS (
+                    SELECT id, repo_url, status, created_at,
+                           COUNT(*) OVER (PARTITION BY repo_url) AS scan_count,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY repo_url ORDER BY created_at DESC, id DESC
+                           ) AS position
+                    FROM scan_jobs WHERE {where}
+                )
+                SELECT * FROM ranked WHERE position = 1
+                ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+                """,
+                (query, max(limit, 0), offset),
             ).fetchall()
-        # 按 repo_url 分组；行已按创建时间倒序，首次出现顺序即各仓库最近活跃顺序。
-        groups: dict[str, list[sqlite3.Row]] = {}
-        for row in rows:
-            groups.setdefault(row["repo_url"], []).append(row)
+            trends: dict[str, list[ProgressTrendPoint]] = {row["repo_url"]: [] for row in rows}
+            if trends:
+                parameters = ",".join("?" for _ in trends)
+                reports = connection.execute(
+                    "SELECT repo_url, id, report_json FROM scan_jobs "
+                    f"WHERE status = ? AND repo_url IN ({parameters}) AND report_json IS NOT NULL",
+                    (ScanStatus.COMPLETED.value, *trends),
+                )
+                # Report time can differ from job creation time. Keep the newest
+                # usable points while streaming one report at a time.
+                for report in reports:
+                    point = self._trend_point(report)
+                    if point is not None:
+                        trend = trends[report["repo_url"]]
+                        trend.append(point)
+                        trend.sort(key=lambda p: (p.scanned_at, p.scan_id))
+                        if len(trend) > _TREND_LIMIT:
+                            trend.pop(0)
+
         items = [
-            self._progress_from_group(repo_url, group)
-            for repo_url, group in list(groups.items())[offset : offset + max(limit, 0)]
+            RepositoryProgress(
+                repo_url=row["repo_url"],
+                scan_count=row["scan_count"],
+                latest_scan_id=UUID(row["id"]),
+                latest_status=ScanStatus(row["status"]),
+                latest_created_at=datetime.fromisoformat(row["created_at"]),
+                blocker_trend=trends[row["repo_url"]],
+            )
+            for row in rows
         ]
         return ProgressPage(items=items, total=total, limit=limit, offset=offset)
-
-    @staticmethod
-    def _progress_from_group(repo_url: str, group: list[sqlite3.Row]) -> RepositoryProgress:
-        latest = group[0]
-        trend = sorted(
-            (
-                point
-                for point in (
-                    SQLiteStore._trend_point(row)
-                    for row in group
-                    if row["status"] == ScanStatus.COMPLETED.value
-                )
-                if point is not None
-            ),
-            key=lambda point: point.scanned_at,
-        )
-        return RepositoryProgress(
-            repo_url=repo_url,
-            scan_count=len(group),
-            latest_scan_id=UUID(latest["id"]),
-            latest_status=ScanStatus(latest["status"]),
-            latest_created_at=datetime.fromisoformat(latest["created_at"]),
-            blocker_trend=trend[-_TREND_LIMIT:],
-        )
 
     @staticmethod
     def _trend_point(row: sqlite3.Row) -> ProgressTrendPoint | None:
@@ -258,6 +268,11 @@ class SQLiteStore:
             return None
         if not isinstance(payload, dict):
             return None
+        coverage = payload.get("coverage")
+        if payload.get("static_status") == "failed" or (
+            isinstance(coverage, dict) and coverage.get("analyzed_files") == 0
+        ):
+            return None
         scanned_at = payload.get("scanned_at")
         if not isinstance(scanned_at, str):
             return None
@@ -268,21 +283,24 @@ class SQLiteStore:
         if parsed_time.tzinfo is None or parsed_time.utcoffset() is None:
             return None
         summary = payload.get("summary")
-        blocker_count = summary.get("blocker_count") if isinstance(summary, dict) else None
-        if not isinstance(blocker_count, int):
-            # 旧报告缺 summary 时按 findings 逐条统计 blocker。
-            findings = payload.get("findings")
-            if not isinstance(findings, list):
+        if isinstance(summary, dict) and "blocker_count" in summary:
+            blocker_count = summary["blocker_count"]
+            if type(blocker_count) is not int or blocker_count < 0:
                 return None
-            blocker_count = sum(
-                1
+        else:
+            # Legacy reports without a count must still have usable findings.
+            findings = payload.get("findings")
+            if not isinstance(findings, list) or any(
+                not isinstance(item, dict)
+                or item.get("severity") not in ("blocker", "warning", "info")
                 for item in findings
-                if isinstance(item, dict) and item.get("severity") == "blocker"
-            )
+            ):
+                return None
+            blocker_count = sum(item["severity"] == "blocker" for item in findings)
         return ProgressTrendPoint(
             scan_id=UUID(row["id"]),
             scanned_at=parsed_time,
-            blocker_count=max(blocker_count, 0),
+            blocker_count=blocker_count,
         )
 
     def update_job(

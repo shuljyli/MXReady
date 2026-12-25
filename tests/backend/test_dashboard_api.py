@@ -196,6 +196,73 @@ def test_trend_point_derives_counts_from_summary_and_legacy_findings() -> None:
     assert corrupt is None
 
 
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"static_status": "failed"},
+        {"coverage": {"analyzed_files": 0}},
+    ],
+)
+def test_empty_scans_are_not_zero_blocker_trend_points(extra):
+    assert (
+        SQLiteStore._trend_point(
+            _row(
+                {
+                    "scanned_at": "2026-01-01T00:00:00+00:00",
+                    "summary": {"blocker_count": 0},
+                    **extra,
+                }
+            )
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize("value", [True, False, -2, "3"])
+def test_trends_reject_invalid_summary_counts(value):
+    assert (
+        SQLiteStore._trend_point(
+            _row(
+                {
+                    "scanned_at": "2026-01-01T00:00:00+00:00",
+                    "summary": {"blocker_count": value},
+                    "findings": [],
+                }
+            )
+        )
+        is None
+    )
+
+
+def test_dashboard_paginates_repositories_before_fetching_reports(
+    client, report_factory, monkeypatch
+):
+    from contextlib import contextmanager
+
+    for name in ("alpha", "beta", "gamma", "beta"):
+        _persist(
+            client,
+            report_factory,
+            repo_url=f"https://github.com/example/{name}",
+            repository_name=name,
+        )
+    store = client.app.state.store
+    connect = store._connect
+    queries = []
+
+    @contextmanager
+    def traced():
+        with connect() as db:
+            db.set_trace_callback(queries.append)
+            yield db
+
+    monkeypatch.setattr(store, "_connect", traced)
+    page = store.list_scan_progress(limit=1, offset=1)
+    assert page.total == 3 and len(page.items) == 1
+    assert page.items[0].repo_url.endswith("/gamma")
+    assert any("LIMIT" in sql.upper() and "report_json" not in sql for sql in queries)
+
+
 def _summary(blocker_count: int) -> ScanSummary:
     return ScanSummary(
         total_count=blocker_count,
