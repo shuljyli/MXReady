@@ -83,7 +83,13 @@ def render_terminal_summary(
             f"警告 {summary.warning_count} · "
             f"提示 {summary.info_count}"
         ]
-    if report.findings:
+    if report.has_no_input:
+        lines = [
+            "MXReady: failed | NO_ANALYZABLE_SOURCE · No analyzable files"
+            if english
+            else "MXReady: failed | NO_ANALYZABLE_SOURCE · 无可分析文件，请核对扫描范围"
+        ]
+    elif report.findings:
         priority = {Severity.BLOCKER: 0, Severity.WARNING: 1, Severity.INFO: 2}
         ordered = sorted(report.findings, key=lambda item: priority[item.severity])
         for finding in ordered[:max_listed]:

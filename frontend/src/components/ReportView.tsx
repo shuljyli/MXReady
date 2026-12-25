@@ -118,7 +118,11 @@ export function ReportView({
         .toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())),
     [filter, category, rule, file, search, report.findings],
   );
-  const status = staticCopy[report.static_status];
+  const empty = report.coverage?.analyzed_files === 0
+    || report.analysis_warnings.some(warning => warning.code === "NO_ANALYZABLE_SOURCE");
+  const status = empty ? {
+    heading: "无可分析文件", label: "FAILED", description: "请检查文件类型、大小限制和排除目录后重新扫描。",
+  } : staticCopy[report.static_status];
   const categories = [...new Set(report.findings.map((finding) => finding.category))].sort();
   const ruleIds = [...new Set(report.findings.map((finding) => finding.rule_id))].sort();
   const files = [...new Set(report.findings.map((finding) => finding.relative_path))].sort();
@@ -267,7 +271,7 @@ export function ReportView({
       {refreshError ? <p role="alert">{refreshError}</p> : null}
 
       <div className="status-grid">
-        <section className={"status-card report-status-" + report.static_status} aria-label="静态检查">
+        <section className={"status-card report-status-" + (empty ? "failed" : report.static_status)} aria-label="静态检查">
           <span className="panel-icon"><Icon name="file" /></span>
           <div><h2>静态检查</h2><strong className="status-label">{status.heading}</strong><p>{status.description}</p></div>
         </section>

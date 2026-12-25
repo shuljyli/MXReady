@@ -22,7 +22,7 @@ from pathlib import Path
 from mxready import __version__
 from mxready.cli.generate_public_report import generate_public_report, public_scan_analyzer
 from mxready.errors import MxReadyError
-from mxready.models import ScanReport, Severity
+from mxready.models import ScanReport, Severity, StaticStatus
 from mxready.reporting.terminal import print_terminal
 from mxready.repository.identity import parse_repository_url
 from mxready.scanning.analyzer import ScanAnalyzer
@@ -47,6 +47,10 @@ class BatchOutcome:
     entry: BatchEntry
     report: ScanReport | None
     error: str | None
+
+    @property
+    def succeeded(self) -> bool:
+        return self.report is not None and self.report.static_status != StaticStatus.FAILED
 
 
 def load_batch_entries(source: str) -> list[BatchEntry]:
@@ -257,7 +261,7 @@ def render_batch_markdown(
     ruleset_version: str | None = None,
     ruleset_digest: str | None = None,
 ) -> str:
-    succeeded = [outcome for outcome in outcomes if outcome.report is not None]
+    succeeded = [outcome for outcome in outcomes if outcome.succeeded]
     blocked = sum(
         1
         for outcome in succeeded
@@ -375,7 +379,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print_terminal(f"MXReady batch error: {error}", file=sys.stderr)
         return 1
 
-    succeeded_count = sum(1 for outcome in outcomes if outcome.report is not None)
+    succeeded_count = sum(outcome.succeeded for outcome in outcomes)
     blocked_count = sum(
         1
         for outcome in outcomes

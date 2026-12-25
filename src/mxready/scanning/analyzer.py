@@ -18,6 +18,7 @@ from mxready.models import (
     ScanSource,
     ScanStatus,
     Severity,
+    StaticStatus,
     VerificationStatus,
     calculate_static_status,
     summarize_findings,
@@ -146,7 +147,7 @@ class ScanAnalyzer:
             + comment_warnings
             + path_warnings
             + toolchain_warnings,
-            static_status=calculate_static_status(summary),
+            static_status=calculate_static_status(summary) if index.files else StaticStatus.FAILED,
             verification_status=VerificationStatus.NOT_RUN,
         )
 

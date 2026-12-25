@@ -113,6 +113,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             output_note=f"{arguments.label}.json / {arguments.label}.md",
         )
     )
+    if report.static_status is StaticStatus.FAILED:
+        return 1
     return 2 if report.static_status is StaticStatus.BLOCKED else 0
 
 

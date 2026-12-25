@@ -83,3 +83,37 @@ def test_distinct_occurrences_on_same_line_are_not_lost(tmp_path):
     finding = next(f for f in analyze(tmp_path).findings if f.rule_id == "MXR-MEMORY-001")
     assert finding.count == 2
     assert len(finding.occurrences) == 2
+
+
+def test_zero_coverage_is_not_a_pass_even_with_a_baseline(tmp_path, capsys):
+    import json
+
+    from mxready.cli.scan_repository import main
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    kernel = repo / "kernel.cu"
+    kernel.write_text("#define WARP_SIZE 32\n")
+    args = [str(repo), "--repo-url", "https://github.com/example/test", "--commit", "e" * 40]
+    baseline = tmp_path / "baseline"
+    assert main([*args, "--output", str(baseline)]) == 2
+    kernel.write_text("#define WARP_SIZE 32\n" + " " * 1048576)
+    out = tmp_path / "out"
+    capsys.readouterr()
+    assert (
+        main(
+            [
+                *args,
+                "--output",
+                str(out),
+                "--fail-on",
+                "new-blockers",
+                "--baseline",
+                str(next(baseline.glob("*.json"))),
+            ]
+        )
+        == 1
+    )
+    assert "NO_ANALYZABLE_SOURCE" in capsys.readouterr().out
+    assert "static-passed" not in next(out.glob("*.svg")).read_text()
+    assert json.loads(next(out.glob("*.json")).read_bytes())["static_status"] == "failed"
