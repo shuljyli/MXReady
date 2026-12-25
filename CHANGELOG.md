@@ -5,9 +5,20 @@
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-25
+
+**MCP 服务和迁移 Skill 现在可以分别下载、独立使用。**
+
+- [下载 MCP 源码包](https://github.com/shuljyli/MXReady/releases/download/v1.0.3/mxready-mcp.zip) · 给编码助手接入仓库扫描、迁移建议和重扫对比。请在独立虚拟环境运行 `python -m pip install ./mxready-mcp.zip`。
+- [下载迁移 Skill](https://github.com/shuljyli/MXReady/releases/download/v1.0.3/mxready-skills.zip) · 解压后将 `mxready-migration/` 放入助手的技能目录，无需安装 Python 或 MCP。
+
+完整应用可用 `python -m pip install -U mxready==1.0.3` 安装。沐曦真机待验证。
+
+<details>
+<summary>其他更新与升级说明</summary>
+
 ### Added
 
-- 新增独立 MCP 源码包和迁移 Skill。CI 分别提供下载，正式发布时两份 ZIP 与校验和一同上传。
 - MCP 新增发现详情、迁移计划和同仓库报告对比。可在启动时显式指定可信 Git 工作区，复核未提交修改。
   原 stdio 入口保留，Web 接入页补充工具参数和权限说明。
 
@@ -32,14 +43,10 @@
 - 精简根目录的中英文 README，保留快速开始和独立下载入口。开发环境搭建步骤移至贡献指南，项目联系邮箱统一为 Outlook。
 - 同步 MCP 与迁移 Skill 的安装、贡献、独立打包和验证说明。
 
-## [1.1.0] - 2026-12-06
-
-### Added
+### 扫描与规则
 
 - 扩充静态扫描覆盖，支持 C++ 模板源码、Meson 和 Bazel 构建文件、Python 构建期依赖与 PEP 735 依赖组。
   新增 NVRTC 和 Triton 内联汇编规则，补充线程束移位与十六进制掩码检查。
-
-### Changed
 
 - 正则子进程按文件批量匹配。Web 和批量扫描复用有时限和请求上限的工作进程。
 - 完整落在源码注释里的阻塞或警告命中降为提示，保留逐处证据与报告告警。
@@ -52,10 +59,12 @@
   让 CSV 指向各自的报告。清单读取失败时输出简短错误并返回退出码 1。
 - 修复 macOS/Linux 上 `make test` 无法导入 `scripts` 下的契约生成脚本而中止收集的问题。
 
+</details>
+
 ## [1.0.2] - 2026-11-19
 
-1.0.1 之后的发布误用了 1.0.3 编号，现按顺序更正为 1.0.2；本节合并原「1.0.2 候选」与「1.0.3」两节的
-记录，误发的 v1.0.3 标签与 GitHub Release 已撤下。
+发布 1.0.2 时曾误用 1.0.3 编号，当时的标签和 GitHub Release 已撤下并更正为 1.0.2。
+如有当时下载的同名文件，请按目标版本的 `SHA256SUMS.txt` 重新核对。
 
 ### Added
 
@@ -436,8 +445,8 @@ MXMACA；正式版本将在后续发布。
 - Web 扫描路径永不执行被扫描仓库中的代码。
 - 仓库地址主机白名单、受限 Git 获取、只读索引与上传结果严格校验。
 
-[Unreleased]: https://github.com/shuljyli/MXReady/compare/v1.1.0...HEAD
-[1.1.0]: https://github.com/shuljyli/MXReady/compare/v1.0.2...v1.1.0
+[Unreleased]: https://github.com/shuljyli/MXReady/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/shuljyli/MXReady/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/shuljyli/MXReady/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/shuljyli/MXReady/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/shuljyli/MXReady/compare/v0.3.1...v1.0.0
