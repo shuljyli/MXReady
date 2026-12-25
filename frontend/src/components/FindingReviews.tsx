@@ -1,9 +1,25 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getReviews, saveReview } from "../api/client";
 import type { FindingReviewPage, ScanReport } from "../api/types";
 import { Pagination } from "./Pagination";
 
 const labels = { confirmed: "已确认", "false-positive": "误报", deferred: "暂缓" };
+const severityLabels = { blocker: "阻塞", warning: "警告", info: "提示" };
+
+function reviewTargets(report: ScanReport) {
+  // The API binds a review to the scan, rule and path across all severity groups.
+  const targets = new Map<string, { rule_id: string; relative_path: string; groups: string[] }>();
+  for (const finding of report.findings) {
+    const { rule_id, relative_path, severity, line_start } = finding;
+    const key = JSON.stringify([rule_id, relative_path]);
+    const group = `${severityLabels[severity]} L${line_start}`;
+    const target = targets.get(key);
+    if (target) target.groups.push(group);
+    else targets.set(key, { rule_id, relative_path, groups: [group] });
+  }
+  return [...targets.values()];
+}
+
 export function FindingReviews({ report }: { report: ScanReport }) {
   const [opened, setOpened] = useState(false);
   const [index, setIndex] = useState(0);
@@ -14,7 +30,8 @@ export function FindingReviews({ report }: { report: ScanReport }) {
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const finding = report.findings[index];
+  const targets = useMemo(() => reviewTargets(report), [report]);
+  const finding = targets[index];
   useEffect(() => {
     if (!opened || !finding) return;
     const controller = new AbortController();
@@ -38,8 +55,11 @@ export function FindingReviews({ report }: { report: ScanReport }) {
     <summary>人工复核与误报反馈</summary>
     <p>记录当前提交上的判断，不隐藏发现，也不改变静态或硬件结论。本服务实例共享这些记录，暂无个人身份认证。</p>
     <label className="field">复核发现<select value={index} disabled={busy} onChange={e => { setIndex(Number(e.target.value)); setOffset(0); setReason(""); }}>
-      {report.findings.map((f, i) => <option key={i} value={i}>{f.rule_id} · {f.relative_path}</option>)}
+      {targets.map((f, i) => <option key={i} value={i}>
+        {f.rule_id} · {f.relative_path} · {f.groups.join(" / ")}
+      </option>)}
     </select></label>
+    {finding.groups.length > 1 ? <p>该文件同一规则的不同级别共享复核记录。</p> : null}
     <form onSubmit={e => { e.preventDefault(); void submit(); }}>
       <label className="field">复核结论<select value={status} disabled={busy} onChange={e => setStatus(e.target.value as keyof typeof labels)}>
         {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

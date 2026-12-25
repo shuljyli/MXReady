@@ -72,7 +72,16 @@ export function BatchScans({ onOpen }: { onOpen: (id: string) => void }) {
     setError(""); current.current = next; setRows(next); void submit(next);
   }
   function download() {
-    const blob = new Blob([JSON.stringify(rows.map(r => ({ repository: r.repo, ref: r.ref, scan_id: r.id, status: r.job?.status ?? "not-submitted", summary: r.summary, error: r.error })), null, 2)], { type: "application/json" });
+    const entries = rows.map(row => ({
+      repository: row.repo,
+      ref: row.ref,
+      scan_id: row.id,
+      status: row.uncertain ? "uncertain"
+        : row.job?.status ?? (row.id ? "unknown" : row.error ? "rejected" : "not-submitted"),
+      summary: row.summary,
+      error: row.error,
+    }));
+    const blob = new Blob([JSON.stringify(entries, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "mxready-batch-summary.json"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const active = rows.some(r => r.id && r.job?.status !== "completed" && r.job?.status !== "failed");

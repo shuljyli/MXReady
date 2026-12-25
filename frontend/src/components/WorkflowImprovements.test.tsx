@@ -5,10 +5,11 @@ import * as client from "../api/client";
 import { blockedReportFixture } from "../test/fixtures";
 import { BatchScans } from "./BatchScans";
 import { FindingReviews } from "./FindingReviews";
+import { ReportComparison } from "./ReportComparison";
 import { RemediationGuide } from "./RemediationGuide";
 vi.mock("../api/client", async () => {
   const actual = await vi.importActual<typeof client>("../api/client");
-  return { ...actual, createScan: vi.fn(), getScan: vi.fn(), getReviews: vi.fn(), saveReview: vi.fn() };
+  return { ...actual, createScan: vi.fn(), getScan: vi.fn(), getReviews: vi.fn(), saveReview: vi.fn(), listScans: vi.fn() };
 });
 beforeEach(() => { sessionStorage.clear(); vi.clearAllMocks(); });
 afterEach(cleanup);
@@ -43,6 +44,48 @@ it("rejects oversized batches before creating jobs", async () => {
   await userEvent.click(screen.getByRole("button", { name: "提交批量扫描" }));
   expect(screen.getByRole("alert")).toHaveTextContent("1–10");
   expect(client.createScan).not.toHaveBeenCalled();
+});
+
+it("exports an uncertain submission separately from one that was never sent", async () => {
+  sessionStorage.setItem("mxready-batch-v1", JSON.stringify([
+    { key: "a", repo: "https://github.com/demo/a", ref: null, uncertain: true },
+    { key: "b", repo: "https://github.com/demo/b", ref: null },
+  ]));
+  const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  let contents = "";
+  vi.stubGlobal("Blob", class { constructor(parts: string[]) { contents = parts[0]; } });
+  vi.stubGlobal("URL", { createObjectURL: () => "blob:export", revokeObjectURL: vi.fn() });
+  try {
+    render(<BatchScans onOpen={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "下载批量汇总 JSON" }));
+    expect(JSON.parse(contents)).toMatchObject([{ status: "uncertain" }, { status: "not-submitted" }]);
+    expect(client.createScan).not.toHaveBeenCalled();
+  } finally {
+    download.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows one review target for multiple severity groups sharing the same history", async () => {
+  vi.mocked(client.getReviews).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
+  const first = blockedReportFixture.findings[0];
+  render(<FindingReviews report={{ ...blockedReportFixture, findings: [
+    first, { ...first, line_start: 3, line_end: 3, severity: "info" },
+  ] }} />);
+  await userEvent.click(screen.getByText("人工复核与误报反馈"));
+  const select = screen.getByLabelText("复核发现") as HTMLSelectElement;
+  expect(select.options).toHaveLength(1);
+  expect(select.options[0]).toHaveTextContent(/阻塞.*12.*提示.*3/);
+});
+
+it("rejects the current scan ID even when entered by hand", async () => {
+  vi.mocked(client.listScans).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
+  render(<ReportComparison report={blockedReportFixture} />);
+  await userEvent.click(screen.getByText("对比另一份报告"));
+  fireEvent.change(screen.getByLabelText("基线扫描 ID"), { target: { value: blockedReportFixture.scan_id } });
+  screen.getByRole("button", { name: "开始对比" }).focus();
+  await userEvent.keyboard("{Enter}");
+  expect(await screen.findByRole("alert")).toHaveTextContent("同一次扫描");
 });
 
 it("shows conditional remediation examples without executing them", async () => {
