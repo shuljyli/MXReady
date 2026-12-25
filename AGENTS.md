@@ -18,7 +18,7 @@ MXReady statically assesses PyTorch CUDA extensions for migration to MetaX MXMAC
 - `tests/integration/`: sdist/wheel and installation-independent smoke tests.
 - `frontend/src/hooks/`: scan lifecycle, URL restoration, cancellation, and bounded polling retries.
 - `docs/` and `examples/`: architecture/reference documentation and pinned evidence.
-- `docs/cli.md`: detailed CLI usage and local scan output naming; keep the README overview aligned when updating these behaviors.
+- `docs/cli.md`: detailed CLI usage and local scan output naming. Keep both root guides (`README.md` in Chinese and `README.en.md` in English) aligned with changes to commands, downloads and supported features.
 - `src/mxready/tui/`: optional Textual full-screen `mxready` / `python -m mxready` command workspace; launcher in `cli/terminal.py` must keep help/version usable without the `tui` extra.
 - The TUI keeps scan and `/code` transcripts in separate sessions; `/scan` and `/code` switch without discarding either context. `mxready --code` and the standalone `mxready-agent` start in the code workspace.
 - The agent workspace is read-only by default. `/elevate` only unlocks write/patch/command tools, and every such call still requires a per-call approval; `/restrict` revokes immediately. Never persist elevation.
@@ -35,13 +35,14 @@ Use Python 3.11+, Node.js 22+, and Git. Run from the repository root:
 - `make install`: create `.venv`, install Python development dependencies, and run `npm ci`.
 - `bash scripts/dev.sh`: launch FastAPI on port 8000 and Vite on 5173.
 - `make dev` / `make frontend`: launch either service separately.
-- `make lint`: run Ruff over src/scripts/tests/packaging; `make typecheck`: run mypy for the host and Windows; PowerShell also checks the Linux target.
+- `make lint` runs Ruff on src, scripts, tests, packaging, mcp/src and mcp/tests. `make typecheck` runs mypy for the host and Windows. PowerShell also checks the Linux target.
 - `make contracts`: regenerate TypeScript response types and verification JSON Schema; CI runs `python scripts/generate_contracts.py --check`.
 - `make test`: run pytest with coverage reporting and an 80% minimum.
 - `cd frontend && npm test`: run Vitest.
 - `cd frontend && npm run typecheck`: check TypeScript.
 - `make build`: type-check and build the frontend.
-- `make release`: build the UI-enabled wheel/sdist and all three installer ZIPs; `scripts/smoke_release.py` installs and checks the current-platform ZIP outside the checkout.
+- For MCP tests, run `python -m pip install -e ".[dev,mcp]"` and follow the component checks in `CONTRIBUTING.md`.
+- `make release` builds the UI-enabled wheel/sdist, three platform installers and separate MCP and Skill ZIPs. `scripts/smoke_release.py` installs and checks the current-platform installer outside the checkout.
 
 Windows equivalents use `.\scripts\make.ps1 <target>` and `.\scripts\dev.ps1`.
 

@@ -10,10 +10,11 @@
 
 <!-- 列出实际执行的命令及结果，不要只写“测试通过”。 -->
 
-- [ ] `python -m ruff check src scripts tests packaging`
-- [ ] `python -m ruff format --check src scripts tests packaging`
+- [ ] `python -m ruff check src scripts tests packaging mcp/src mcp/tests`
+- [ ] `python -m ruff format --check src scripts tests packaging mcp/src mcp/tests`
 - [ ] `python -m pytest --cov=mxready --cov=mxready_runner --cov-fail-under=80`
 - [ ] `cd frontend && npm test && npm run build`（涉及前端时）
+- [ ] 按[贡献指南](https://github.com/shuljyli/MXReady/blob/main/CONTRIBUTING.md)验证独立包和 stdio 调用（涉及 MCP 或 Skill 时）
 
 ## 检查清单
 

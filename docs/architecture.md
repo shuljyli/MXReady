@@ -7,6 +7,7 @@ src/
   mxready/
     api/             HTTP 契约、路由和请求防护
     cli/             扫描、报告、验证包、终端与 Web 启动命令入口
+    mcp/             兼容原有 mxready.mcp.server 入口
     agent/           可选 BYOK 代码工作区：配置、密钥、Provider、工具与审计
     services/        扫描编排、心跳和 SQLite 队列消费者
     persistence/     SQLite 适配器、顺序迁移和租约原子操作
@@ -25,13 +26,18 @@ src/
     contracts.py     环境检查约定，供后端和 runner 共用
     process.py       参数数组执行、采集上限与超时处理
     schema.py        标准库清单校验与结果对象
+mcp/
+  src/mxready_mcp/   stdio 工具与可信工作区扫描
+  tests/             工作区授权、重扫和对比测试
+skills/
+  mxready-migration/ 可独立使用的迁移指南与案例
 frontend/src/
   api/               HTTP 客户端与生成的响应类型
   hooks/             扫描状态、恢复与轮询生命周期
   components/        展示与表单组件
 scripts/             开发运维入口、契约生成工具
 packaging/           共享安装器与 Windows/Unix 模板
-dist/                wheel/sdist 与三平台安装 ZIP（生成物，不提交）
+dist/                wheel/sdist、三平台安装包、独立 MCP 和 Skill ZIP（生成物，不提交）
 tests/
   backend/           后端单元与接口回归
   runner/            标准库 runner 与进程边界回归

@@ -11,8 +11,8 @@
 5. 在 PR 中说明问题、证据、测试结果和对外契约变化。
 
 ```bash
-python -m ruff check src scripts tests packaging
-python -m ruff format --check src scripts tests packaging
+python -m ruff check src scripts tests packaging mcp/src mcp/tests
+python -m ruff format --check src scripts tests packaging mcp/src mcp/tests
 python -m mypy
 python scripts/generate_contracts.py --check
 python -m pytest --cov=mxready --cov=mxready_runner --cov-fail-under=80
@@ -20,6 +20,46 @@ cd frontend
 npm test
 npm run build
 ```
+
+## 贡献 MCP 或迁移 Skill
+
+修改 [MCP 服务](mcp/README.md) 时，在 `mcp/src/mxready_mcp/` 开发 stdio 工具。
+扫描、规则和报告逻辑复用 `src/mxready/`。保留 `mxready-mcp` 和
+`python -m mxready.mcp.server` 两个入口。工具参数或返回值变化时，同步
+[CLI 手册](docs/cli.md)、[网页接入页](frontend/src/components/McpIntegration.tsx)
+和 [Skill 调用示例](skills/mxready-migration/references/mcp.md)。
+
+默认开发环境不含 MCP SDK。从仓库根目录运行以下命令，避免可选依赖缺失导致测试被跳过。
+
+```bash
+python -m pip install -e ".[dev,mcp]"
+python -m pytest tests/backend/test_mcp_server.py tests/integration/test_mcp_stdio.py mcp/tests -v
+```
+
+本地扫描的回归应覆盖默认不注册 `scan_workspace`、启用后只能读取宿主选定的可信 Git 根目录、
+修改后可重扫对比、本地报告不写入 Web 数据库。静态检查过程中不得运行被扫描项目的代码。
+
+修改 [迁移 Skill](skills/README.md) 时，入口在 `skills/mxready-migration/SKILL.md`。
+将案例和适用条件写入 `references/` 并从入口链接。用只有源码或导出 JSON 的场景复核说明，
+确保没有 Python 和 MCP 时仍可使用。标明哪些是人工判断、扫描发现或真机结果。
+涉及代码修改时，先展示差异、理由和风险，由宿主处理授权和执行。
+
+### 验证独立下载
+
+在装有开发依赖的环境里运行以下命令。新增共享模块或资源时，检查打包脚本的文件清单。
+
+```bash
+python scripts/build_components.py
+python -m pytest tests/integration/test_components.py -q
+```
+
+集成测试会从仓库外运行构建脚本，检查 Skill 的元数据和参考文件，再构建 MCP wheel 并核对导入来源。
+手动验收时将 `dist/mxready-mcp.zip` 和 `dist/mxready-skills.zip` 复制到仓库外的空目录。
+
+- MCP 使用未安装完整 MXReady 的新虚拟环境。执行 `python -m pip install ./mxready-mcp.zip`、
+  `python -m pip check` 和 `python -I -m mxready.mcp.server --version`。
+  完整的 stdio 测试见 [MCP 开发验收](mcp/README.md#开发验收)。
+- Skill 解压后单独复制 `mxready-migration/`，检查入口中的相对链接，按[示例](skills/README.md)做一次人工审查。
 
 ## 贡献规则
 
@@ -40,7 +80,7 @@ npm run build
 
 runner 的命令白名单、人工确认、`shell=False`、超时、脱敏和输出上限属于安全契约，不能在普通功能 PR 中绕过。
 
-Python 包使用 `src/` 布局，目录与依赖方向见 [架构说明](docs/architecture.md)。修改模型后运行
+主包位于 `src/`，MCP 适配器位于 `mcp/src/`，依赖方向见[架构说明](docs/architecture.md)。修改模型后运行
 `make contracts`（Windows：`.\scripts\make.ps1 contracts`），提交生成的 TypeScript 类型和 JSON Schema。
 保持 runner 仅依赖标准库。涉及任务执行时覆盖并发领取、租约失效、重启恢复；涉及包资源时覆盖
 `tests/integration/test_distribution.py`，验证 wheel 在源码目录之外可用。
@@ -52,6 +92,7 @@ Python 包使用 `src/` 布局，目录与依赖方向见 [架构说明](docs/ar
 
 ## 文档与界面
 
+- 根目录只维护[中文 README](README.md) 和[英文 README](README.en.md)。安装、功能表和命令示例应双向同步。
 - 对用户可见的静态状态和硬件状态必须始终分开；
 - 不得引入百分比兼容分数；
 - 中英文术语首次出现时应清楚解释；

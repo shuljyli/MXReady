@@ -27,6 +27,10 @@
   scrypt + AES-GCM 加密 vault；配置仅保存 Key 引用与指纹，审计日志脱敏并轮转。
   Web 服务与 runner 不导入 agent，原有“不执行被扫描仓库代码”的保证不变。
 
+### Changed
+
+- 根目录仅保留中文和英文 README。同步 MCP 与迁移 Skill 的安装、贡献、独立打包和验证说明。
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

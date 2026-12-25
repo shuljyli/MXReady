@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 
-[中文](README.md) | **English** | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Português](README.pt-BR.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md)
+[中文](README.md) | **English**
 
 You have PyTorch code running on NVIDIA GPUs and you want to move it to a MetaX GPU. You do not
 know yet what will break.
@@ -25,7 +25,7 @@ means nothing obvious was found; the real answer comes from running it on a Meta
 
 ## Standalone downloads
 
-- [MCP server](mcp/README.md) — Install `mxready-mcp.zip` in a separate Python 3.11+ environment with `python -m pip install ./mxready-mcp.zip`. The archive contains the required scanner sources and rules. Git is required for repository access. Start `mxready-mcp` over stdio. Add `--workspace /absolute/repo` only for a trusted Git checkout whose source excerpts may be shared with the client.
+- [MCP server](mcp/README.md) — Install `mxready-mcp.zip` in a fresh Python 3.11+ environment with `python -m pip install ./mxready-mcp.zip`. The archive includes the scanner sources and rules. Keep it separate from the full application because both install the same Python modules. Install Git for repository access and start `mxready-mcp` over stdio.
 - [Migration skill](skills/mxready-migration/SKILL.md) — Extract `mxready-skills.zip` into your host's skills directory, or copy the entire `skills/mxready-migration/` folder. Manual review works without Python or MCP.
 
 Choose a [release](https://github.com/shuljyli/MXReady/releases) with these assets or download `mxready-mcp-source` and `mxready-migration-skill` from a [CI run](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml) and unpack the outer artifacts. Run `python scripts/build_components.py` in a source checkout to generate both ZIPs under `dist/`.
@@ -48,8 +48,10 @@ Choose a [release](https://github.com/shuljyli/MXReady/releases) with these asse
 
 The web UI provides "Source Health Check", "Batch Scan", "Scan History", "Migration Progress",
 "Rule Library", "MCP Access" and "CLI Usage" pages; reports support priority-file navigation,
-paginated search, comparison and sharing, a manual review checklist and HTML print export. MCP and
-Web must explicitly share the same local data directory to read each other's reports.
+paginated search, comparison and sharing, a manual review checklist and HTML print export.
+MCP and Web can share public repository reports through the same data directory. Local scans
+require a trusted Git root selected at startup with `--workspace`. Clients can see matching
+source excerpts. Only the last four local reports are kept in MCP process memory.
 
 The MVP does not include private repositories, automatic source rewriting, Docker orchestration of
 remote GPU servers, cloud GPU scheduling, user accounts, or a percentage "compatibility score".
@@ -100,8 +102,9 @@ The web service never imports, installs, builds or executes code from the scanne
 remote runner only runs on a machine you control and requires explicit confirmation before any
 project command is executed.
 
-Python code lives uniformly under `src/`; default rules and the verification schema ship with the
-installed package. Directory conventions, the task queue and upgrade notes are covered in the
+The scanner and runner live in `src/`, the MCP adapter in `mcp/src/` and the migration skill in
+`skills/`. The package includes the default rules and verification schema.
+For the directory layout, task queue and upgrade notes, see the
 [architecture guide](docs/architecture.md). After changing the models, run `make contracts` to
 regenerate the interface contracts.
 
@@ -117,13 +120,14 @@ regenerate the interface contracts.
 | Install ZIPs for all three platforms and UI-enabled wheel/sdist | Available | The release workflow actually installs and starts on Windows / Linux / macOS |
 | React single-page UI | Available | Vitest + TypeScript strict mode |
 | Batch assessment (`mxready-scan-batch`) | Available | CLI regression |
-| MCP tools (`mxready-mcp`, requires `.[mcp]`) | Available | Backend tests and a real stdio handshake |
+| MCP server (standalone ZIP or the full project's `.[mcp]` extra) | 8 tools by default, plus `scan_workspace` with `--workspace` | Standalone install, stdio calls and rescan comparison |
+| [Migration skill](skills/mxready-migration/SKILL.md) | Review source or exported JSON with or without MCP | Archive, metadata and reference checks |
 | BYOK AI code workspace (`mxready --code` / `mxready-agent`, requires `.[agent]`) | Available | Agent unit tests and TUI workspace-switch regression |
 | Real MetaX GPU verification | Two redacted runs completed (MetaX C500: `pytorch/extension-cpp` @ `1c325b2`, `causal-conv1d` @ `cd81f04`) | All five runner `inspect` environment checks and the single-GPU smoke all `passed`; the causal-conv1d build used a temporary patch that was not submitted upstream, and every other project still needs its own run |
 
-Engineering status: `ruff`, `mypy`, contract checks and `pytest` are all green (540+ test cases, 90%
-branch coverage); CI covers Python 3.11 / 3.12 / 3.13 × Windows / Linux / macOS, plus a Python 3.10
-runner job.
+[CI](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml) tests Python 3.11–3.13 on
+Windows, Linux and macOS, with a separate Python 3.10 job for the runner. MCP tests run on all
+three platforms. Linux also checks installation in a fresh environment.
 
 ## Known limitations
 
@@ -163,11 +167,10 @@ pre-installed; the first install downloads Python dependencies from the network 
 | Managed Python environment | `mxready` on PyPI | `python -m pip install mxready`, then `mxready-serve` |
 | Existing Python environment | `mxready-1.1.0-py3-none-any.whl` | in a dedicated venv: `python -m pip install <wheel path>`, then `mxready-serve` |
 
-After starting, open <http://127.0.0.1:8000>; press `Ctrl+C` in the terminal to stop the service.
-The ZIPs are Python application bundles: they do not bundle Python or Git, and they are not native
-EXE/DMG packages or system package-manager installers. Published artifacts are on
-[GitHub Releases](https://github.com/shuljyli/MXReady/releases); offline preparation, checksum
-verification, upgrade, uninstall and Windows troubleshooting are covered in the
+After starting, open <http://127.0.0.1:8000>. Press `Ctrl+C` in the terminal to stop the service.
+The three platform ZIPs contain Python application installers and require Python and Git on the host.
+You can find published artifacts on [GitHub Releases](https://github.com/shuljyli/MXReady/releases).
+For offline preparation, checksums, upgrades, removal and Windows troubleshooting, see the
 [installation and release notes](docs/installation.md) (in Chinese).
 
 Maintainers building release bundles: install the development dependencies, then run `make release`
@@ -199,10 +202,10 @@ Unified command entry points (`install` / `dev` / `frontend` / `test` / `lint` /
 | Start the backend | `.\scripts\make.ps1 dev` | `make dev` | uvicorn `--reload`, port 8000 |
 | Start the frontend | `.\scripts\make.ps1 frontend` | `make frontend` | Vite dev, port 5173 |
 | Run tests | `.\scripts\make.ps1 test` | `make test` | backend pytest (with coverage gate) |
-| Lint | `.\scripts\make.ps1 lint` | `make lint` | ruff over src / scripts / tests / packaging |
-| Type-check | `.\scripts\make.ps1 typecheck` | `make typecheck` | mypy over src / scripts |
+| Lint | `.\scripts\make.ps1 lint` | `make lint` | Ruff checks source, tests, scripts and installers, including MCP |
+| Type-check | `.\scripts\make.ps1 typecheck` | `make typecheck` | mypy checks source, scripts and installers, including MCP |
 | Build the frontend | `.\scripts\make.ps1 build` | `make build` | `npm run build` produces `frontend/dist` |
-| Build release bundles | `.\scripts\make.ps1 release` | `make release` | UI + wheel/sdist + three-platform ZIPs into `dist/` |
+| Build release bundles | `.\scripts\make.ps1 release` | `make release` | UI, wheel/sdist, platform installers, MCP and skill archives in `dist/` |
 | Clean | `.\scripts\make.ps1 clean` | `make clean` | removes `.pytest-temp` |
 
 ## Command-line tools
@@ -297,8 +300,8 @@ hits cannot represent a project's probability of compatibility.
 ## Testing
 
 ```bash
-python -m ruff check src scripts tests packaging
-python -m ruff format --check src scripts tests packaging
+python -m ruff check src scripts tests packaging mcp/src mcp/tests
+python -m ruff format --check src scripts tests packaging mcp/src mcp/tests
 python -m mypy
 python scripts/generate_contracts.py --check
 python -m pytest --cov=mxready --cov=mxready_runner --cov-fail-under=80
@@ -307,6 +310,10 @@ cd frontend
 npm test
 npm run build
 ```
+
+The default development install omits the MCP SDK. To run MCP tests, install it with
+`python -m pip install -e ".[dev,mcp]"` from the repository root. See the
+[contribution guide](CONTRIBUTING.md) for standalone package checks.
 
 Load-testing scripts (locust, with a local mock Git and no dependency on the public internet) are in
 [tests/load/](tests/load/).
@@ -319,6 +326,7 @@ Load-testing scripts (locust, with a local mock Git and no dependency on the pub
 | [docs/deployment.md](docs/deployment.md) | Production deployment: bare metal / systemd / Docker / nginx / backup / logging / configuration options |
 | [docs/api.md](docs/api.md) | Chinese API manual (with `curl` examples) |
 | [docs/cli.md](docs/cli.md) | Detailed CLI and MCP usage |
+| [Development plan](docs/development-plan-2026-11.md) | Current features, historical baseline and outstanding checks |
 | [docs/installation.md](docs/installation.md) | Three-platform installers, offline preparation, upgrade, release build and Windows troubleshooting |
 | [docs/report-workflow.md](docs/report-workflow.md) | Full findings, scan scope, report comparison, SARIF and CI integration |
 | [docs/security.md](docs/security.md) | Security model |
@@ -332,9 +340,7 @@ Load-testing scripts (locust, with a local mock Git and no dependency on the pub
 
 ## Security boundaries
 
-- Only public HTTPS repositories on `github.com` and `gitee.com` are allowed; Git never reads
-  credentials, never downloads LFS objects and never initialises submodules, and fetches have
-  timeouts and size/entry caps;
+- Remote scans accept public HTTPS repositories on `github.com` and `gitee.com` only. Fetches disable credentials, LFS and submodules and enforce time, size and entry limits.
 - Web scans never execute repository code; verification results are capped at 1 MiB and bound to
   the scanned commit;
 - The runner never uses `sudo` and never installs software; commands run with `shell=False`, and
@@ -380,7 +386,3 @@ Questions, suggestions and collaboration are welcome — open a GitHub Issue, or
 
 - shuli_ljy@outlook.com
 - 2199553510@qq.com
-
-## Experimental branch
-
-`feat/agent-harness` is experimental harness work; interfaces may change.
