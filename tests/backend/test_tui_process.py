@@ -65,6 +65,14 @@ def test_tool_bounds_output_and_drains_long_lines(tmp_path):
 
 
 def test_cancellation_terminates_descendants(tmp_path):
+    _check_descendant_cancellation(tmp_path, parent_exits=False)
+
+
+def test_cancellation_after_parent_exit_terminates_descendants(tmp_path):
+    _check_descendant_cancellation(tmp_path, parent_exits=True)
+
+
+def _check_descendant_cancellation(tmp_path, *, parent_exits):
     async def scenario():
         marker = tmp_path / "child-survived"
         child = (
@@ -73,7 +81,7 @@ def test_cancellation_terminates_descendants(tmp_path):
         parent = (
             "import subprocess, sys, time; "
             f"subprocess.Popen([sys.executable, '-c', {child!r}]); "
-            "print('spawned', flush=True); time.sleep(30)"
+            "print('spawned', flush=True); " + ("" if parent_exits else "time.sleep(30)")
         )
         cancel, ready = asyncio.Event(), asyncio.Event()
         task = asyncio.create_task(
@@ -85,6 +93,8 @@ def test_cancellation_terminates_descendants(tmp_path):
             )
         )
         await asyncio.wait_for(ready.wait(), 5)
+        if parent_exits:
+            await asyncio.sleep(0.3)
         cancel.set()
         assert (await asyncio.wait_for(task, 5)).cancelled
         await asyncio.sleep(1.1)
