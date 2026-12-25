@@ -15,17 +15,18 @@ from uuid import uuid4
 
 import pytest
 
-pytest.importorskip("mcp")
+pytest.importorskip("mcp.server.fastmcp")
 
-import mxready.mcp.server as mcp_server  # noqa: E402
-from mxready.errors import MxReadyError  # noqa: E402
-from mxready.mcp.server import (  # noqa: E402
+import mxready_mcp.server as mcp_server  # noqa: E402
+from mxready_mcp.server import (  # noqa: E402
     _bounded_findings,
     _bounded_timeout,
     _error_payload,
     _report_payload,
     build_server,
 )
+
+from mxready.errors import MxReadyError  # noqa: E402
 from mxready.models import (  # noqa: E402
     Finding,
     RepositorySnapshot,
@@ -168,7 +169,78 @@ def test_server_exposes_the_documented_tools() -> None:
         "get_scan",
         "list_rules",
         "explain_rule",
+        "get_finding_detail",
+        "get_migration_plan",
+        "compare_reports",
     }
+
+
+def test_report_numbers_survive_sort_filter_and_pagination(monkeypatch):
+    report = _report(
+        [
+            _finding("MXR-A-001", Severity.WARNING, "one.cu", 1),
+            _finding("MXR-B-001", Severity.BLOCKER, "two.cu", 2),
+        ]
+    )
+
+    class Runtime:
+        def get_report(self, scan_id):
+            assert scan_id == report.scan_id
+            return report
+
+    monkeypatch.setattr(mcp_server, "_runtime", Runtime)
+    server = build_server()
+    args = {"scan_id": str(report.scan_id)}
+    result = asyncio.run(_call(server, "get_report", {**args, "severity": "blocker"}))
+    number = result["findings"][0]["number"]
+    assert number == 2
+    detail = asyncio.run(_call(server, "get_finding_detail", {**args, "number": number}))
+    assert detail["file"] == "two.cu" and detail["hits"] == []
+    assert detail["occurrences"] == 1
+    for name, extra in (("get_finding_detail", {"number": 0}), ("get_migration_plan", {"page": 2})):
+        assert "error" in asyncio.run(_call(server, name, {**args, **extra}))
+
+
+def test_rescan_uses_existing_rules_and_real_reports(monkeypatch):
+    folder = Path(__file__).resolve().parents[2] / "examples" / "reports" / "rescan"
+    before, after = [
+        ScanReport.model_validate_json((folder / f"causal-conv1d-{part}.json").read_bytes())
+        for part in ("before", "after")
+    ]
+    reports = {item.scan_id: item for item in (before, after)}
+
+    class Runtime:
+        def get_report(self, scan_id):
+            return reports[scan_id]
+
+    monkeypatch.setattr(mcp_server, "_runtime", Runtime)
+    server = build_server()
+    args = {"baseline_id": str(before.scan_id), "current_id": str(after.scan_id)}
+
+    def compare(**extra):
+        return asyncio.run(_call(server, "compare_reports", args | extra))
+
+    diff = compare()
+    assert diff["counts"] == {
+        "added": 0,
+        "removed": 1,
+        "retained": 9,
+        "severity_changed": 0,
+        "count_changed": 0,
+    }
+    assert diff["items"][0]["rule_id"] == "MXR-ARCH-002"
+    assert diff["items"][0]["count"] == 18 and diff["items"][0]["number"] is None
+    assert diff["new_blockers"] == 0
+    assert compare(group="retained", page=2)["items"][0]["number"]
+    assert "error" in compare(group="unknown")
+    assert "error" in compare(page=0)
+    reports[after.scan_id] = after.model_copy(update={"ruleset_digest": None})
+    assert compare()["new_blockers"] is None
+    assert "error" in compare(group="blockers")
+    reports[after.scan_id] = after.model_copy(
+        update={"repository": after.repository.model_copy(update={"url": "https://github.com/x/y"})}
+    )
+    assert "error" in compare()
 
 
 def test_server_reports_the_mxready_version() -> None:

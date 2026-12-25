@@ -15,6 +15,20 @@ MXReady 先把代码读一遍（只读，不运行），把可能出问题的地
 
 > MXReady 是社区原型，不是沐曦官方兼容性认证。静态检查通过不等于项目已经兼容 MXMACA；最终结论仍需要在相同提交和受控的沐曦 GPU 环境中验证。
 
+## 单独使用 MCP 或 Skill
+
+| 需要什么 | 下载内容 | 使用方式 |
+| --- | --- | --- |
+| 给现有编码助手增加扫描、证据查询和重扫对比 | [MCP 源码包](mcp/README.md) · `mxready-mcp.zip` | 新建 Python 3.11+ 虚拟环境，运行 `python -m pip install ./mxready-mcp.zip`，再配置 stdio |
+| 让助手按迁移流程审查代码或报告 | [迁移 Skill](skills/README.md) · `mxready-skills.zip` | 解压后把完整的 `mxready-migration/` 放进宿主技能目录，无需 Python 或 MCP |
+
+在 [GitHub Releases](https://github.com/shuljyli/MXReady/releases) 选择包含这两个附件的版本。
+尚未发版的提交可从 [CI](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml) 对应运行的 Artifacts 下载
+`mxready-mcp-source` 或 `mxready-migration-skill`，先解开外层归档。
+从源码根目录运行 `python scripts/build_components.py` 也可以生成两个 ZIP，输出到 `dist/`。
+独立 MCP 包已包含所需的核心源码与规则，和完整应用分开安装。Skill 也可以直接复制
+[单个技能目录](skills/mxready-migration)，独立使用时请区分人工审查和扫描结果。
+
 ## 它能做什么
 
 - 接收 GitHub、Gitee 的公开 HTTPS 仓库，可以指定分支、标签或 40 位提交；
@@ -24,7 +38,7 @@ MXReady 先把代码读一遍（只读，不运行），把可能出问题的地
 - 输出 JSON、Markdown、SVG 徽章和可打印的 HTML 报告（浏览器打印转 PDF），以及一个只依赖标准库的远程验证包；
 - 静态结论和真机验证结论分开显示，不混在一起；
 - 提供只读的本地目录 CLI，便于离线回归和生成示例报告；
-- 可选 `mxready-mcp`：把扫描、任务状态、报告与规则查询暴露为 5 个 MCP 工具，供支持 Model Context Protocol 的编码 Agent 调用；
+- 可选 `mxready-mcp`：默认提供八个扫描与报告工具，可单独启用可信 Git 工作区扫描；
 - React 单页界面与 FastAPI 服务可以打包成同一个部署单元。
 
 网页界面提供“源码体检”“批量扫描”“扫描历史”“迁移进度”“规则库”“MCP 接入”和“命令行使用”页面；

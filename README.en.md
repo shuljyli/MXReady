@@ -23,6 +23,13 @@ means nothing obvious was found; the real answer comes from running it on a Meta
 > static check does **not** mean a project already works on MXMACA; the final answer still has to
 > come from running the same commit in a controlled MetaX GPU environment.
 
+## Standalone downloads
+
+- [MCP server](mcp/README.md) — Install `mxready-mcp.zip` in a separate Python 3.11+ environment with `python -m pip install ./mxready-mcp.zip`. The archive contains the required scanner sources and rules. Git is required for repository access. Start `mxready-mcp` over stdio. Add `--workspace /absolute/repo` only for a trusted Git checkout whose source excerpts may be shared with the client.
+- [Migration skill](skills/mxready-migration/SKILL.md) — Extract `mxready-skills.zip` into your host's skills directory, or copy the entire `skills/mxready-migration/` folder. Manual review works without Python or MCP.
+
+Choose a [release](https://github.com/shuljyli/MXReady/releases) with these assets or download `mxready-mcp-source` and `mxready-migration-skill` from a [CI run](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml) and unpack the outer artifacts. Run `python scripts/build_components.py` in a source checkout to generate both ZIPs under `dist/`.
+
 ## What it does
 
 - Accepts public HTTPS repositories on GitHub and Gitee, optionally at a branch, tag or
@@ -36,8 +43,7 @@ means nothing obvious was found; the real answer comes from running it on a Meta
   plus a standard-library-only remote verification bundle;
 - Keeps the static conclusions strictly separate from the hardware verification conclusions;
 - Provides a read-only CLI for local directories, useful for offline regression and example reports;
-- Optional `mxready-mcp`: exposes scanning, task status, reports and rule lookup as 5 Model Context
-  Protocol tools for coding agents;
+- Optional `mxready-mcp`: offers eight tools by default and opt-in local workspace scanning;
 - Packages the React single-page UI and the FastAPI service as one deployable unit.
 
 The web UI provides "Source Health Check", "Batch Scan", "Scan History", "Migration Progress",

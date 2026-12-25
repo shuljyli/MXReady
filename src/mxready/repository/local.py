@@ -24,6 +24,9 @@ def _run_git(repository_root: Path, *arguments: str, required: bool = False) -> 
     try:
         completed = subprocess.run(
             ("git", "-C", str(repository_root), *arguments),
+            # Never let Git inherit the host's stdio protocol stream.
+            stdin=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             capture_output=True,
             check=False,
             encoding="utf-8",

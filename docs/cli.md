@@ -341,14 +341,16 @@ mxready-scan-batch repos.txt --output data/batch
 `mxready-mcp` 把同一套扫描管线暴露为 Model Context Protocol 工具。它的用途是让编码 Agent
 在动手改代码前拿到可核验的迁移事实，而不是凭模型记忆猜测 CUDA 与 MXMACA 的差异。
 
-它依赖可选的 `mcp` 包，不在核心运行时依赖内：
+独立使用时，按 [MCP 安装说明](../mcp/README.md) 在新环境安装 `mxready-mcp.zip`。
+[迁移 Skill](../skills/README.md) 可以独立阅读源码或导出的 JSON。
+完整应用的开发环境可在仓库根目录安装 MCP 依赖。
 
 ```bash
 python -m pip install -e ".[mcp]"
 mxready-mcp
 ```
 
-默认使用 stdio 传输；日志固定写 stderr，stdout 只承载协议消息。暴露的工具：
+默认使用 stdio 传输，日志写入 stderr，stdout 只承载协议消息。前八个工具默认启用。
 
 | 工具 | 作用 |
 | --- | --- |
@@ -357,11 +359,18 @@ mxready-mcp
 | `get_scan` | 查询原任务的进度或失败原因，不重复创建扫描 |
 | `list_rules` | 列出内置规则，可按 `category` / `severity` 过滤 |
 | `explain_rule` | 返回单条规则的判据、建议与一手引用 |
+| `get_finding_detail` | 用 `scan_id` 与原始 `number` 查询具体命中位置、建议和引用 |
+| `get_migration_plan` | 按 `scan_id` 获取按优先级排列的任务、位置和验收步骤 |
+| `compare_reports` | 用 `baseline_id`、`current_id` 比较同仓库快照，`group` 选择分组 |
+| `scan_workspace` | 启动时显式传入 `--workspace` 才注册，仅扫描已选定的可信 Git 根目录 |
 
-边界与 CLI 完全一致：仅接受公开 GitHub / Gitee 仓库、不执行被扫描代码、结果绑定到具体提交。
-静态结论仍然不是真机验证结论——`verification_status` 保持 `not-run`，除非上传了同提交的
-沐曦 GPU 验证结果。在 Web 的“MCP 接入”页可生成并复制 stdio 配置；MCP 与 Web 互相读取
-报告时需显式共用同一本地数据目录。
+扫描公开 GitHub / Gitee 仓库时，Web 与 MCP 需要使用同一本地数据目录才能互相查询报告。
+本地模式示例为 `mxready-mcp --workspace /absolute/path/to/trusted-repo`，要求有 HEAD 和 GitHub/Gitee origin。
+本地报告包含工作区未提交的内容，只在本进程内存保留最近四份。请在授权共享源码片段后启用。
+用 `scan_workspace` 返回的 ID 查询计划，按 `locations` 里的 `number` 复核证据，修改后重扫，
+再用前后两个 ID 对比。列表按严重度排序，排序位置和任务排名都不能替代 `number`。
+核对来源、范围和分析条件后再解释差异。静态结果不能证明真机兼容。
+网页的“MCP 接入”可生成默认 stdio 配置，不自动开启本地目录访问。
 
 ## 远程验证 runner
 

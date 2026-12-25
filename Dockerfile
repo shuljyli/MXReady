@@ -23,6 +23,7 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY README.md LICENSE ./
 COPY src/ src/
+COPY mcp/src/ mcp/src/
 RUN pip install --no-cache-dir .
 
 COPY --from=frontend-builder /app/frontend/dist /app/frontend/dist

@@ -1,0 +1,4 @@
+interface:
+  display_name: "MXReady Migration"
+  short_description: "Assess PyTorch CUDA extensions for MetaX MXMACA"
+  default_prompt: "Use $mxready-migration to assess this CUDA extension for MXMACA and plan how to verify the changes."

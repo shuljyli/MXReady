@@ -51,7 +51,8 @@ it("builds escaped stdio configuration and copies a commit-pinned handoff", asyn
     command: 'C:\\My Env\\python.exe', args: ["-m", "mxready.mcp.server"],
     env: { MXREADY_DATA_DIR: 'C:\\data "shared"' },
   });
-  for (const name of ["scan_repository", "get_report", "list_rules", "explain_rule"]) {
+  for (const name of ["scan_repository", "get_report", "get_scan", "list_rules", "explain_rule",
+    "get_finding_detail", "get_migration_plan", "compare_reports", "scan_workspace"]) {
     expect(screen.getByRole("heading", { name })).toBeInTheDocument();
   }
   await user.click(screen.getByRole("button", { name: "复制 Agent 交接内容" }));

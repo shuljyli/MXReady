@@ -93,6 +93,10 @@ class MigrationTask:
     hits: int
 
     @property
+    def review(self) -> ReviewStep:
+        return _STEPS[self.step]
+
+    @property
     def first(self) -> Finding:
         return self.entries[0][1]
 
@@ -179,7 +183,7 @@ def migration_plan(report: ScanReport, page: int = 1, language: str = DEFAULT_LA
     start = (page - 1) * TASKS_PER_PAGE
     for rank, task in enumerate(tasks[start : start + TASKS_PER_PAGE], start + 1):
         item = task.first
-        step = _STEPS[task.step]
+        step = task.review
         rule = bounded_field(item.rule_id, 100)
         rows.append(
             f"\n{rank}. {item.severity.value} · {t(*step.label)} · {rule} v{item.rule_version}"

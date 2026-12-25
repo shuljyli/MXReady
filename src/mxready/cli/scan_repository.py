@@ -6,12 +6,11 @@ import sys
 from collections.abc import Sequence
 from contextlib import ExitStack
 from pathlib import Path
-from uuid import uuid4
 
 from mxready import __version__
 from mxready.config import Settings
 from mxready.errors import MxReadyError
-from mxready.models import AnalysisWarning, ScanReport
+from mxready.models import ScanReport
 from mxready.reporting.badge import render_badge
 from mxready.reporting.comparison import new_blockers
 from mxready.reporting.markdown import render_markdown
@@ -19,8 +18,9 @@ from mxready.reporting.sarif import render_sarif
 from mxready.reporting.terminal import print_terminal
 from mxready.reporting.terminal import terminal_summary as _terminal_summary
 from mxready.repository.identity import parse_repository_url
-from mxready.repository.local import detect_commit, detect_repository_url, source_state
+from mxready.repository.local import detect_commit, detect_repository_url
 from mxready.scanning.analyzer import ScanAnalyzer
+from mxready.scanning.local import analyze_local
 from mxready.scanning.rule_loader import load_rule_catalog
 
 _COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}$")
@@ -32,47 +32,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         baseline = _load_baseline(arguments.baseline, fail_on=arguments.fail_on)
         repository_root = _local_repository(arguments.local_path)
         commit = _commit_sha(arguments.commit or detect_commit(repository_root))
-        source = source_state(repository_root, commit)
         identity = parse_repository_url(
             arguments.repo_url or detect_repository_url(repository_root)
         )
         settings = Settings.from_env()
-        report = ScanAnalyzer(
+        analyzer = ScanAnalyzer(
             load_rule_catalog(
                 settings.rules_dir,
                 extra_directory=settings.extra_rules_dir,
             ),
             enable_prefilter=settings.prefilter_enabled,
-        ).analyze(
-            repository_root,
-            repository_url=identity.clone_url,
-            commit=commit,
-            scan_id=uuid4(),
-            stage_callback=lambda status: None,
-            source=source,
         )
-        if source_state(repository_root, commit) != source:
-            raise ValueError("Local HEAD or worktree state changed during the scan; retry it")
-        if source.kind != "git-commit":
-            report = report.model_copy(
-                update={
-                    "analysis_warnings": [
-                        *report.analysis_warnings,
-                        AnalysisWarning(
-                            code=(
-                                "LOCAL_WORKTREE_SNAPSHOT"
-                                if source.dirty
-                                else "LOCAL_SOURCE_DECLARED"
-                            ),
-                            message=(
-                                "本报告分析当前工作区，包含未提交内容；提交号不代表这些改动。"
-                                if source.dirty
-                                else "本地目录未核对 Git 来源；仓库地址和提交号仅作来源声明。"
-                            ),
-                        ),
-                    ]
-                }
-            )
+        report = analyze_local(
+            repository_root, analyzer=analyzer, repository_url=identity.clone_url, commit=commit
+        )
         blockers = [f for f in report.findings if f.severity.value == "blocker"]
         if baseline is not None:
             blockers = new_blockers(baseline, report)

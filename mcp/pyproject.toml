@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=83"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mxready-mcp"
+dynamic = ["version"]
+description = "MXReady static migration checks over MCP stdio"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = ["mcp>=1.12,<2", "pydantic>=2.10,<3", "PyYAML>=6,<7"]
+
+[project.scripts]
+mxready-mcp = "mxready_mcp.server:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "mxready.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["mxready*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+"mxready.resources" = ["rules/v1/*.yml", "schemas/*.json"]

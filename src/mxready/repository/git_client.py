@@ -49,6 +49,8 @@ def run_command(
         cwd=cwd,
         env=dict(env),
         timeout=timeout,
+        stdin=subprocess.DEVNULL,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         capture_output=True,
         text=True,
         encoding="utf-8",

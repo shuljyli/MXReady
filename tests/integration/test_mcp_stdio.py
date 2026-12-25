@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-pytest.importorskip("mcp")
+pytest.importorskip("mcp.server.fastmcp")
 
 from mcp import ClientSession, StdioServerParameters  # noqa: E402
 from mcp.client.stdio import stdio_client  # noqa: E402
@@ -38,6 +38,9 @@ def test_stdio_handshake_and_tools(tmp_path):
                 "get_scan",
                 "list_rules",
                 "explain_rule",
+                "get_finding_detail",
+                "get_migration_plan",
+                "compare_reports",
             }
             rules = await session.call_tool("list_rules", {"severity": "blocker"})
             assert rules.structuredContent["total"] > 0
