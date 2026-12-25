@@ -22,6 +22,7 @@ _KNOWN_FLAGS = {
     "invokes_nvcc_directly",
     "invokes_nvidia_smi",
     "references_cuda_home",
+    "sets_cmake_nvcc",
     "uses_cmake_cuda_language",
     "uses_cmake_cuda_package",
     "uses_cmake_torch_package",
@@ -31,9 +32,7 @@ _KNOWN_FLAGS = {
     "uses_torch_cpp_extension_load",
     "uses_torch_cuda_extension",
 }
-# cu-bridge 的入口与必配环境变量，均取自其用户手册；命中任一即说明构建层已接入
-# MXMACA 兼容层。MACA_CLANG_PATH 单独排除——它由 MACA SDK 设置，原生 MACA 项目
-# 也会出现，不能作为 cu-bridge 的证据。
+# Cheap candidate filter only. A mention in a message is not a build command.
 _CU_BRIDGE_MARKERS = re.compile(
     r"\b(?:make_maca|cmake_maca|cucc)\b|\bCUCC_(?:PATH|CMAKE_ENTRY)\b|cu-bridge",
     re.IGNORECASE,
@@ -166,12 +165,54 @@ def _detect_cu_bridge(indexed_file: IndexedFile, collector: _FactCollector) -> N
     lines = indexed_file.text.splitlines()
     code = mask_comments(indexed_file.relative_path, indexed_file.text)
     for line_number, line in enumerate(code.splitlines(), start=1):
-        if _CU_BRIDGE_MARKERS.search(_strip_shell_comment(line)):
+        if _CU_BRIDGE_MARKERS.search(line) and _bridge_entry(indexed_file.relative_path, line):
             collector.set_flag(
                 "uses_cu_bridge_toolchain",
                 _location(lines, indexed_file.relative_path, line_number),
             )
             return
+
+
+def _bridge_entry(path: str, line: str) -> bool:
+    if path.endswith(("CMakeLists.txt", ".cmake")):
+        return bool(
+            re.match(
+                r"^\s*(?:set\s*\(\s*CMAKE_CUDA_COMPILER|execute_process\s*\(\s*COMMAND)"
+                r'\s+"?(?:[^"\s)]*/)?(?:cucc|make_maca|cmake_maca)"?(?=\s|\))',
+                line,
+                re.IGNORECASE,
+            )
+        )
+    if path.casefold().endswith("dockerfile"):
+        directive = re.match(r"^\s*(?:RUN|ENV)\s+(.+)", line, re.IGNORECASE)
+        if not directive:
+            return False
+        line = directive[1]
+    # Split operators without splitting quoted text into more commands.
+    lexer = shlex.shlex(line, posix=True, punctuation_chars=";&|")
+    lexer.whitespace_split = True
+    command = True
+    try:
+        for word in lexer:
+            if word in (";", "&&", "||", "|"):
+                command = True
+            elif command:
+                word = word.lstrip("@-+")
+                if word in ("export", "env", "exec"):
+                    continue
+                key, equals, value = word.partition("=")
+                if equals:
+                    if key in ("CUCC_PATH", "CUCC_CMAKE_ENTRY") and value.strip():
+                        return True
+                    if key == "PATH" and re.search(r"(?:^|/)cu-bridge/bin(?:/|:|$)", value):
+                        return True
+                    continue
+                if word.rsplit("/", 1)[-1] in {"make_maca", "cmake_maca", "cucc"}:
+                    return True
+                command = False
+    except ValueError:
+        return False
+    return False
 
 
 def _extract_setup_cfg(indexed_file: IndexedFile, collector: _FactCollector) -> None:
@@ -470,6 +511,15 @@ def _extract_cmake(indexed_file: IndexedFile, collector: _FactCollector) -> None
     cmake_source = mask_comments(indexed_file.relative_path, indexed_file.text)
     original_lines = indexed_file.text.splitlines()
     collector.add_build_system("cmake", _location(original_lines, indexed_file.relative_path, 1))
+    for compiler in re.finditer(
+        r"(?im)^[ \t]*set\s*\(\s*CMAKE_CUDA_COMPILER\s+"
+        r'(?:"(?:[^"\n]*/)?nvcc(?:\.exe)?"|(?:[^\s)"]*/)?nvcc(?:\.exe)?)(?=\s|\))',
+        cmake_source,
+    ):
+        line = bisect_right(indexed_file.line_offsets, compiler.start())
+        collector.set_flag(
+            "sets_cmake_nvcc", _location(original_lines, indexed_file.relative_path, line)
+        )
     patterns = {
         "uses_cmake_cuda_language": re.compile(
             r"\b(?:project|enable_language)\s*\([^)]*\bCUDA\b",

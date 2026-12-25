@@ -84,7 +84,9 @@ def render_terminal_summary(
             f"提示 {summary.info_count}"
         ]
     if report.findings:
-        for finding in report.findings[:max_listed]:
+        priority = {Severity.BLOCKER: 0, Severity.WARNING: 1, Severity.INFO: 2}
+        ordered = sorted(report.findings, key=lambda item: priority[item.severity])
+        for finding in ordered[:max_listed]:
             count = f" x{finding.count}" if finding.count > 1 else ""
             if english:
                 lines.append(

@@ -1,5 +1,5 @@
 - id: MXR-TOOLCHAIN-001
-  version: 2
+  version: 3
   title: 检测直接 nvcc 工具调用
   category: toolchain
   severity: blocker
@@ -18,6 +18,9 @@
       "**/*.mk",
     ]
   patterns:
+    - type: fact
+      name: sets_cmake_nvcc
+      equals: true
     - type: regex
       expression: '(?:subprocess\.(?:run|Popen|call|check_call|check_output)|os\.system)\s*\([^\n]{0,200}\bnvcc\b'
       flags: [IGNORECASE]
@@ -34,7 +37,7 @@
       url: https://gitee.com/metax-maca/cu-bridge
 
 - id: MXR-TOOLCHAIN-002
-  version: 1
+  version: 2
   title: 识别 cu-bridge 工具链接入
   category: toolchain
   severity: info
@@ -585,14 +588,15 @@
       url: https://gitee.com/metax-maca/cu-bridge
 
 - id: MXR-PTX-001
-  version: 2
+  version: 3
   title: 检测内联 PTX 汇编
   category: ptx
   severity: blocker
   file_globs: *native_source
   patterns:
     - type: regex
-      expression: '\b(?:__asm__|asm)\s*(?:(?:__volatile__|volatile)\s*)?\(\s*"'
+      # Require PTX opcode modifiers, special registers or standalone PTX instructions.
+      expression: '\b(?:__asm__|asm)\s*(?:(?:__volatile__|volatile)\s*)?\(\s*"(?=(?:\\.|[^"\\]){0,512}?(?:\b[a-z][a-z0-9_]*\.(?:[a-z][a-z0-9_]*\.)*(?:[busf]\d+|f16x2|bf16|sync|cta|gpu|sys|global|shared|aligned|idx|up|down|bfly)\b|%+(?:laneid|warpid|clock64|smid|tid|ctaid)\b|\b(?:trap|brkpt|exit)\s*;))'
   message: 内联汇编块嵌入的是 NVIDIA 虚拟 ISA（PTX）指令，MXMACA 后端不执行 PTX；这类代码可能固化 NVIDIA 指令语义。
   recommendation: 请逐处复核 asm 块对应的硬件能力，改用目标平台支持的内建函数或等价 C++ 实现，并在沐曦环境验证功能与性能。
   references:

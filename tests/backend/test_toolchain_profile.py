@@ -202,6 +202,11 @@ def test_cu_bridge_markers_cover_documented_entry_points(
         ("tests/test_notes.py", '"""TODO: support make_maca."""\n'),
         ("build.py", '"""TODO: support make_maca."""\n'),
         ("build.py", 'print("TODO: support cu-bridge")\n'),
+        ("build.sh", 'echo "TODO: support cu-bridge"\n'),
+        ("build.sh", 'printf "try make_maca && cucc"\n'),
+        ("build.sh", "export CUCC_PATH=''\n"),
+        ("CMakeLists.txt", 'message(STATUS "TODO: cucc or make_maca")\n'),
+        ("other/build.sh", "make_maca all\n"),
     ],
 )
 def test_non_delivery_or_descriptive_markers_do_not_downgrade_builds(
@@ -231,3 +236,44 @@ def test_python_toolchain_command_calls_remain_valid_evidence(tmp_path: Path, so
     report = _scan(tmp_path)
 
     assert _severities(report, "MXR-TOOLCHAIN-001")["Makefile"] is Severity.WARNING
+
+
+def test_bridge_evidence_is_scoped_to_the_build_directory(tmp_path):
+    _write(tmp_path, "one/Makefile", _NVIDIA_MAKEFILE)
+    _write(tmp_path, "one/run.sh", "make_maca all\n")
+    _write(tmp_path, "two/Makefile", _NVIDIA_MAKEFILE)
+    report = _scan(tmp_path)
+    assert _severities(report, "MXR-TOOLCHAIN-001") == {
+        "one/Makefile": Severity.WARNING,
+        "two/Makefile": Severity.BLOCKER,
+    }
+
+
+def test_cmake_nvcc_and_host_assembly(tmp_path):
+    _write(
+        tmp_path,
+        "CMakeLists.txt",
+        "set(CMAKE_CUDA_COMPILER nvcc)\n"
+        'set(CMAKE_CUDA_COMPILER\n  "/opt/cuda/bin/nvcc")\n'
+        "set(CMAKE_CUDA_COMPILER clang++)\n# set(CMAKE_CUDA_COMPILER nvcc)\n",
+    )
+    _write(tmp_path, "host.cpp", 'void wait(){ asm volatile("pause"); }\n')
+    _write(tmp_path, "mixed.h", 'asm("pause");\nasm("mov.u32 %0, %%laneid;");\n')
+    report = _scan(tmp_path)
+    hits = [
+        f
+        for f in report.findings
+        if f.rule_id == "MXR-TOOLCHAIN-001" and f.severity == Severity.BLOCKER
+    ]
+    assert len(hits) == 1 and hits[0].count == 2
+    assert [
+        (f.relative_path, f.line_start) for f in report.findings if f.rule_id == "MXR-PTX-001"
+    ] == [("mixed.h", 2)]
+
+
+def test_terminal_lists_real_blocker_before_demoted_examples(tmp_path):
+    from mxready.reporting.terminal import render_terminal_summary
+
+    for path in ("examples/a.cu", "src/b.cu"):
+        _write(tmp_path, path, "#define WARP_SIZE 32\n")
+    assert "src/b.cu" in render_terminal_summary(_scan(tmp_path), max_listed=1)
