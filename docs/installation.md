@@ -354,5 +354,4 @@ Remove-Item -Recurse -Force "$env:TEMP\pytest-of-*"
 7. **PowerShell 兼容性**：入口脚本保持 ASCII 源码，可由 Windows PowerShell 5.1 和 PowerShell 7
    直接解析；项目运行日志仍使用 UTF-8。
 
-如果以上步骤仍失败，请把 `install` 的完整报错和 `py --version`、`node --version`、`npm --version`、
-`git --version` 输出一起发给项目维护者（shuli_ljy@outlook.com / 2199553510@qq.com）。
+如果仍然遇到问题，请将脱敏后的报错及 Python、Node.js、npm 和 Git 版本发送至 <shuli_ljy@outlook.com>。

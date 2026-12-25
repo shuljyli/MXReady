@@ -15,7 +15,7 @@
 | 在沐曦主机上做真机验证 | [runner 指南](runner.md) | [交接 SOP](../examples/verification/README.md) |
 | 看真实仓库的迁移案例 | [迁移案例记录](migration-case-2026-11.md) | [bitsandbytes 阻断报告](../examples/reports/bitsandbytes.md) |
 | 新增或修改检查规则 | [规则开发指南](rules.md) | [架构说明](architecture.md) |
-| 集成 API 或写前端 | [API 手册](api.md) | [契约生成](../README.md) |
+| 集成 API 或写前端 | [本地开发](../CONTRIBUTING.md#本地开发) | [API 手册](api.md) · [契约生成](architecture.md) |
 | 打发布包 / 排查安装问题 | [安装与发布方案](installation.md) | [变更记录](../CHANGELOG.md) |
 | 继续开发与确定优先级 | [后续完善计划](development-plan-2026-11.md) | [发布验收](release-acceptance.md) |
 
