@@ -8,6 +8,9 @@
 | 你想做的事 | 从这里开始 | 接着看 |
 | --- | --- | --- |
 | 在自己的项目上跑一次体检 | [README 快速开始](../README.md) | [示例报告](../examples/reports/pytorch-extension-cpp.md) |
+| 给编码助手接入扫描和重扫 | [MCP 安装与配置](../mcp/README.md) | [MCP 工具与示例](../mcp/README.md#工具与示例) |
+| 用源码或 JSON 审查迁移风险 | [安装迁移 Skill](../skills/README.md) | [迁移工作流](../skills/mxready-migration/SKILL.md) |
+| 修改和验证独立组件 | [贡献指南](../CONTRIBUTING.md) | [独立包验收](../CONTRIBUTING.md#验证独立下载) |
 | 把 MXReady 部署成常驻服务 | [部署文档](deployment.md) | [安全模型](security.md) |
 | 在沐曦主机上做真机验证 | [runner 指南](runner.md) | [交接 SOP](../examples/verification/README.md) |
 | 看真实仓库的迁移案例 | [迁移案例记录](migration-case-2026-11.md) | [bitsandbytes 阻断报告](../examples/reports/bitsandbytes.md) |
@@ -37,13 +40,13 @@
 
 ## 一页内的技术事实
 
-- **规则数**：35 条（`MXR-*`），四条阻塞级、十八条警告级、十三条提示级。
+- [内置规则集](../src/mxready/resources/rules/v1/) v5 共 37 条规则，其中 4 条阻塞、20 条警告、13 条提示。
 - **静态与硬件状态严格分离**：报告的 `static_status` 与 `verification_status` 互不推导，
   真机验证结果有 30 天有效期，过期转为 `stale`。
 - **不给百分比兼容分数**：规则命中数是风险提示，不是兼容概率。
 - **Web 扫描永不执行仓库代码**：只读索引 + YAML 规则，远程 runner 单独运行且需人工确认。
 - **质量门**：`ruff check`、`ruff format --check`、`mypy`、契约校验、`pytest`（分支覆盖率门槛 80%）。
-- **安装包不含 Python 与 Git**：ZIP 是 Python 应用安装包，不是原生 EXE / DMG / 系统包管理器包。
+- 平台安装 ZIP 需要 Python 和 Git。独立 MCP 源码包通过 pip 安装，迁移 Skill 可直接复制使用。
 
 ## 术语
 

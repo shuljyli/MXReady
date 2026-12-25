@@ -262,8 +262,8 @@ MXReady 是**只读静态评估器**：不构建、不执行、不做 Clang AST 
 
 ```bash
 python -m pytest tests/backend/test_core_rules.py tests/backend/test_rule_engine.py -v
-python -m ruff check src scripts tests packaging
-python -m ruff format --check src scripts tests packaging
+python -m ruff check src scripts tests packaging mcp/src mcp/tests
+python -m ruff format --check src scripts tests packaging mcp/src mcp/tests
 ```
 
 最后必须运行全量质量门，避免规则相互影响。

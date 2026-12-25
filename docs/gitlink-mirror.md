@@ -7,9 +7,8 @@
 
 **不改任何源码内容。** GitHub 是开发与 CI 的权威源，GitLink 是只读镜像。
 
-理由很直接：仓库有 9 个语言版本的 README、CI 徽章、Release 链接和 `pyproject.toml` 里的项目地址。
-如果为了镜像去改这些内容，就要维护两套事实，任何一次发版都会漂移。镜像的价值是“国内可达 + 合规”，
-不是“第二套文档”。
+镜像沿用根目录的[中文 README](../README.md) 和[英文 README](../README.en.md)。
+两份文档的 CI 徽章、Release 链接与 `pyproject.toml` 中的项目地址统一指向 GitHub。
 
 由此推出三条规则：
 
@@ -77,12 +76,16 @@ git push gitlink --tags
 dist/mxready-<版本>-windows.zip
 dist/mxready-<版本>-linux.zip
 dist/mxready-<版本>-macos.zip
+dist/mxready-mcp.zip
+dist/mxready-skills.zip
 dist/mxready-<版本>-py3-none-any.whl
 dist/mxready-<版本>.tar.gz
+dist/build-provenance.json
 dist/SHA256SUMS.txt
 ```
 
-上传后逐个核对摘要，不要直接相信上传成功提示：
+按对应 GitHub Release 的实际附件同步。旧版本可能没有独立组件，避免混用其他版本的同名 ZIP。
+下载镜像附件后，在同一目录逐个核对摘要。
 
 ```bash
 sha256sum -c SHA256SUMS.txt
@@ -91,19 +94,15 @@ sha256sum -c SHA256SUMS.txt
 Windows 侧用 PowerShell：
 
 ```powershell
-Get-FileHash .\mxready-1.0.1-windows.zip -Algorithm SHA256
+Get-FileHash .\mxready-mcp.zip -Algorithm SHA256
 ```
 
-## 四、链接盘点：只有两处需要判断
-
-全仓库指向 `github.com/shuljyli/MXReady` 的位置共 6 个文件，逐个判定如下。
+## 四、镜像链接的处理
 
 | 位置 | 内容 | 处理 |
 | --- | --- | --- |
-| `README.md` 第 3 行 | CI 徽章（GitHub Actions） | **保留**。GitLink 没有 Actions，徽章继续显示 GitHub 的构建状态，这是“CI 在 GitHub 跑”的如实表达，不是坏链 |
-| `README.md` 第 115 行 | GitHub Releases 链接 | **保留**，但必须在 GitLink 发行版同步上传同样的附件，否则国内读者点过去要跨站 |
-| `docs/installation.md` 第 29 行 | Releases 下载入口 | 同上，与 README 一并依赖 GitLink 发行版 |
-| `README.en.md` 第 3 行 | 同上 CI 徽章 | 保留 |
+| `README.md` 和 `README.en.md` | CI 徽章和工作流 | 保留 GitHub Actions 的状态与独立组件下载入口 |
+| 两份 README 和 `docs/installation.md` | Releases 下载入口 | 保留 GitHub 链接，另在 GitLink 发行版同步上传同一批附件 |
 | `pyproject.toml` | `Homepage` / `Repository` / `Issues` / `Changelog` | **保留 GitHub**。这四个字段是包元数据，指向唯一权威源；改成 GitLink 会让 `pip show` 把用户带到不收 issue 的镜像 |
 | `CHANGELOG.md` | 各版本的 compare 链接 | 保留 |
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | issue 入口 | 保留。GitLink 侧不使用 |

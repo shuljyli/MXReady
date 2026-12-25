@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 
-**中文** | [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Português](README.pt-BR.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md)
+**中文** | [English](README.en.md)
 
 你要把一段跑在 NVIDIA 显卡上的 PyTorch 代码搬到沐曦 GPU 上，但不知道会踩哪些坑。
 
@@ -19,7 +19,7 @@ MXReady 先把代码读一遍（只读，不运行），把可能出问题的地
 
 | 需要什么 | 下载内容 | 使用方式 |
 | --- | --- | --- |
-| 给现有编码助手增加扫描、证据查询和重扫对比 | [MCP 源码包](mcp/README.md) · `mxready-mcp.zip` | 新建 Python 3.11+ 虚拟环境，运行 `python -m pip install ./mxready-mcp.zip`，再配置 stdio |
+| 给现有编码助手增加扫描、证据查询和重扫对比 | [MCP 源码包](mcp/README.md) · `mxready-mcp.zip` | 准备 Git 和独立的 Python 3.11+ 虚拟环境，运行 `python -m pip install ./mxready-mcp.zip`，再配置 stdio |
 | 让助手按迁移流程审查代码或报告 | [迁移 Skill](skills/README.md) · `mxready-skills.zip` | 解压后把完整的 `mxready-migration/` 放进宿主技能目录，无需 Python 或 MCP |
 
 在 [GitHub Releases](https://github.com/shuljyli/MXReady/releases) 选择包含这两个附件的版本。
@@ -42,8 +42,9 @@ MXReady 先把代码读一遍（只读，不运行），把可能出问题的地
 - React 单页界面与 FastAPI 服务可以打包成同一个部署单元。
 
 网页界面提供“源码体检”“批量扫描”“扫描历史”“迁移进度”“规则库”“MCP 接入”和“命令行使用”页面；
-报告支持优先文件定位、分页检索、对比分享、人工复核清单与 HTML 打印导出。MCP 与 Web 互相读取
-报告时需显式共用同一本地数据目录。
+报告支持优先文件定位、分页检索、对比分享、人工复核清单与 HTML 打印导出。MCP 与 Web 共用
+数据目录时可共享公开仓库的报告。本地扫描需在启动时用 `--workspace` 指定可信 Git 根目录。
+客户端可见命中的源码片段，最近四份本地报告仅保存在 MCP 进程内存中。
 
 MVP 不包含私有仓库、自动修改源码、远程 GPU 服务器的 Docker 编排、云 GPU 调度、用户系统或百分比"兼容分数"。
 
@@ -86,7 +87,8 @@ FastAPI ── SQLite 持久任务队列与报告
 
 Web 服务从不导入、安装、构建或执行被扫描仓库中的代码。远程 runner 只在用户控制的机器运行，并要求在执行项目命令前人工确认。
 
-Python 代码统一放在 `src/`；默认规则和验证 schema 随安装包发布。目录约定、任务队列和升级说明见
+扫描核心与 runner 位于 `src/`，MCP 适配器位于 `mcp/src/`，迁移 Skill 位于 `skills/`。
+默认规则和验证 schema 随安装包发布。目录约定、任务队列和升级说明见
 [架构说明](docs/architecture.md)。修改模型后使用 `make contracts` 同步生成接口契约。
 
 ## 功能矩阵
@@ -101,12 +103,13 @@ Python 代码统一放在 `src/`；默认规则和验证 schema 随安装包发�
 | 三平台安装 ZIP 与含网页的 wheel/sdist | 可用 | 发布工作流在 Windows / Linux / macOS 实际安装并启动 |
 | React 单页界面 | 可用 | Vitest + TypeScript 严格模式 |
 | 批量评估（`mxready-scan-batch`） | 可用 | CLI 回归 |
-| MCP 工具（`mxready-mcp`，需 `.[mcp]`） | 可用 | 后端测试 + 实际 stdio 握手 |
+| MCP 服务（独立源码包或完整项目的 `.[mcp]`） | 默认 8 个工具，指定 `--workspace` 后增加 `scan_workspace` | 独立安装、stdio 调用与重扫对比 |
+| [迁移 Skill](skills/mxready-migration/SKILL.md) | 可独立审查源码或导出的 JSON，可选接入 MCP | 独立打包、元数据和参考文件检查 |
 | BYOK AI 代码工作区（`mxready --code` / `mxready-agent`，需 `.[agent]`） | 可用 | agent 单元测试 + TUI 工作区切换回归 |
 | 真机沐曦 GPU 验证 | 已完成两次脱敏验证（MetaX C500：`pytorch/extension-cpp` @ `1c325b2`、`causal-conv1d` @ `cd81f04`） | runner `inspect` 五项环境检查与单卡 smoke 全部 `passed`；causal-conv1d 的构建使用了未提交上游的临时补丁，其他项目仍需各自验证 |
 
-工程状态：`ruff`、`mypy`、契约校验与 `pytest` 全绿（540 余条用例，分支覆盖率 90%）；
-CI 覆盖 Python 3.11 / 3.12 / 3.13 × Windows / Linux / macOS，另有 Python 3.10 的 runner 作业。
+[CI](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml) 在 Windows、Linux 和 macOS
+上测试 Python 3.11–3.13，另有 Python 3.10 的 runner 作业。MCP 在三个系统上测试，Linux 额外验证独立安装。
 
 ## 已知限制
 
@@ -138,7 +141,7 @@ CI 覆盖 Python 3.11 / 3.12 / 3.13 × Windows / Linux / macOS，另有 Python 3
 | 自行管理 Python 环境 | PyPI 上的 `mxready` | `python -m pip install mxready`，然后 `mxready-serve` |
 | 已有 Python 环境 | `mxready-1.1.0-py3-none-any.whl` | 在专用 venv 中 `python -m pip install <wheel路径>`，然后 `mxready-serve` |
 
-启动后打开 <http://127.0.0.1:8000>，终端中按 `Ctrl+C` 停止服务。ZIP 是 Python 应用安装包，
+启动后打开 <http://127.0.0.1:8000>，终端中按 `Ctrl+C` 停止服务。三种平台 ZIP 是 Python 应用安装包，
 不附带 Python/Git，也不是原生 EXE、DMG 或系统包管理器安装程序。已发布的附件见
 [GitHub Releases](https://github.com/shuljyli/MXReady/releases)；离线准备、摘要校验、升级、
 卸载与 Windows 问题排查见 [安装与发布方案](docs/installation.md)。
@@ -168,10 +171,10 @@ bash ./scripts/dev.sh       # 前后端一键启动（Windows：.\scripts\dev.ps
 | 启动后端 | `.\scripts\make.ps1 dev` | `make dev` | uvicorn `--reload`，端口 8000 |
 | 启动前端 | `.\scripts\make.ps1 frontend` | `make frontend` | Vite dev，端口 5173 |
 | 运行测试 | `.\scripts\make.ps1 test` | `make test` | 后端 pytest（含覆盖率门槛） |
-| 代码检查 | `.\scripts\make.ps1 lint` | `make lint` | ruff 检查 src / scripts / tests / packaging |
-| 类型检查 | `.\scripts\make.ps1 typecheck` | `make typecheck` | mypy 检查 src / scripts |
+| 代码检查 | `.\scripts\make.ps1 lint` | `make lint` | Ruff 检查源码、测试、脚本和安装器，含 MCP |
+| 类型检查 | `.\scripts\make.ps1 typecheck` | `make typecheck` | mypy 检查源码、脚本和安装器，含 MCP |
 | 构建前端 | `.\scripts\make.ps1 build` | `make build` | `npm run build` 产出 `frontend/dist` |
-| 生成安装包 | `.\scripts\make.ps1 release` | `make release` | 网页 + wheel/sdist + 三平台 ZIP，产出 `dist/` |
+| 生成安装包 | `.\scripts\make.ps1 release` | `make release` | 网页、wheel/sdist、三平台安装包及 MCP 和 Skill 源码包，输出到 `dist/` |
 | 清理 | `.\scripts\make.ps1 clean` | `make clean` | 删除 `.pytest-temp` |
 
 ## 命令行工具
@@ -268,8 +271,8 @@ mxready --code /path/to/project         # 从终端入口直接进入代码工�
 ## 测试
 
 ```bash
-python -m ruff check src scripts tests packaging
-python -m ruff format --check src scripts tests packaging
+python -m ruff check src scripts tests packaging mcp/src mcp/tests
+python -m ruff format --check src scripts tests packaging mcp/src mcp/tests
 python -m mypy
 python scripts/generate_contracts.py --check
 python -m pytest --cov=mxready --cov=mxready_runner --cov-fail-under=80
@@ -278,6 +281,9 @@ cd frontend
 npm test
 npm run build
 ```
+
+默认开发安装不含 MCP SDK。要运行 MCP 测试，在仓库根目录执行 `python -m pip install -e ".[dev,mcp]"`，
+再按[贡献指南](CONTRIBUTING.md)验证两个独立包。
 
 压力测试脚本（locust，本地 mock Git、不依赖公网）见 [tests/load/](tests/load/)。
 
@@ -289,6 +295,7 @@ npm run build
 | [docs/deployment.md](docs/deployment.md) | 生产部署：裸机 / systemd / Docker / nginx / 备份 / 日志 / 配置项 |
 | [docs/api.md](docs/api.md) | 中文 API 手册（含 curl 示例） |
 | [docs/cli.md](docs/cli.md) | 命令行工具与 MCP 详细用法 |
+| [开发计划](docs/development-plan-2026-11.md) | 当前实现、历史基线与待验证项 |
 | [docs/installation.md](docs/installation.md) | 三平台安装包、离线准备、升级、发布构建与 Windows 排查 |
 | [docs/report-workflow.md](docs/report-workflow.md) | 完整命中、扫描范围、报告对比、SARIF 与 CI 接入 |
 | [docs/security.md](docs/security.md) | 安全模型 |
@@ -302,7 +309,7 @@ npm run build
 
 ## 安全边界
 
-- 仅允许 `github.com` 与 `gitee.com` 的公开 HTTPS 仓库；Git 不读取凭据、不下载 LFS、不初始化子模块，获取有超时与体积/条目上限；
+- 远程扫描仅允许 `github.com` 与 `gitee.com` 的公开 HTTPS 仓库。获取时禁用凭据、LFS 和子模块，并限制时间、体积和条目数。
 - Web 扫描从不执行仓库代码；验证结果上限 1 MiB 并绑定扫描提交；
 - runner 不使用 `sudo`、不安装软件，命令以 `shell=False` 执行，项目命令执行前要求人工确认；
 - 公共部署前应开启限流与请求体大小限制。
@@ -341,7 +348,3 @@ npm run build
 
 - shuli_ljy@outlook.com
 - 2199553510@qq.com
-
-## 实验性分支
-
-`feat/agent-harness` 是实验性 harness 分支，功能与接口可能变化。

@@ -10,12 +10,14 @@
 | Windows 10/11 | `mxready-1.1.0-windows.zip` | Python 3.11+（含 pip）、Git、PowerShell 5.1+ |
 | Linux | `mxready-1.1.0-linux.zip` | Python 3.11+（含 venv/pip）、Git、Bash |
 | macOS（Apple Silicon / Intel） | `mxready-1.1.0-macos.zip` | Python 3.11+（含 pip）、Git、Bash |
+| 只给编码助手接入扫描工具 | [MCP 源码包](../mcp/README.md) `mxready-mcp.zip` | 独立的 Python 3.11+ 虚拟环境、pip、Git、支持 stdio 的客户端 |
+| 按迁移指南审阅源码或报告 | [迁移 Skill](../skills/README.md) `mxready-skills.zip` | 可直接阅读，也可放入宿主技能目录，无需 Python 或 MCP |
 | 自行维护 Python 环境，只要能用起来 | PyPI 上的 `mxready` | Python 3.11+（含 pip）、Git |
 | 已有 Python 环境 / 自动化部署 | `mxready-1.1.0-py3-none-any.whl` | Python 3.11+、Git |
 | 容器部署 | 仓库中的 Dockerfile / Compose | Docker Engine + Compose；桌面系统也可用 Docker Desktop |
 | 开发与修改源码 | Git 源码 + 开发脚本 | Python 3.11+、Git、Node.js 22+ |
 
-ZIP 是包含预构建网页与 Python wheel 的安装包。安装时创建包目录内的 `.venv`，
+三种平台安装 ZIP 包含预构建网页与 Python wheel。安装时创建包目录内的 `.venv`，
 默认联网下载 Python 依赖；安装包不附带 Python、Git、GPU 驱动或完整离线依赖。
 使用者无需 Node.js，也无需安装 PyTorch/CUDA/MXMACA 即可做静态扫描。
 MXReady 的 wheel 自身为纯 Python、跨平台；依赖中的二进制 wheel 由 pip 根据当前系统和 CPU 选择。
@@ -26,9 +28,23 @@ Windows、Linux 和 macOS 包共享相同应用代码，区别是安装与启动
 建议先用 CI 覆盖的 Python 3.11/3.12；其他 Python 3.11+ 版本取决于依赖的支持情况。
 沐曦硬件验证仍须在用户控制且配置好驱动的目标主机单独运行 runner。
 
+## 单独使用 MCP 或 Skill
+
+从包含对应附件的 [Release](https://github.com/shuljyli/MXReady/releases) 下载安装包。
+未发版的提交可在 [CI](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml) 对应运行的
+Artifacts 中下载 `mxready-mcp-source` 或 `mxready-migration-skill`，先解开外层归档。
+也可在仓库根目录运行 `python scripts/build_components.py`，仅用 Python 标准库构建这两份 ZIP。
+
+- **MCP** 在新虚拟环境中执行 `python -m pip install ./mxready-mcp.zip`，再运行
+  `mxready-mcp --version`。pip 会安装第三方依赖。ZIP 已包含所需扫描源码与规则，
+  只复制仓库的 `mcp/` 目录会缺少这些模块。独立包与完整应用使用相同的模块名，请分开安装。
+- **Skill** 解压后把整个 `mxready-migration/` 目录复制到宿主的技能目录，
+  保留 `SKILL.md`、`agents/` 和 `references/` 的相对位置。也可以直接复制
+  [仓库中的技能目录](../skills/mxready-migration/)。
+
 ## 获取与校验
 
-维护者执行下文的构建命令后，在源码根目录的 `dist/` 获得三个 ZIP、通用 wheel、源码包及
+维护者执行下文的完整构建命令后，在 `dist/` 获得三种平台安装 ZIP、两个独立组件 ZIP、通用 wheel、源码包及
 `SHA256SUMS.txt` 和 `build-provenance.json`。发布到 GitHub 后可从
 [Releases](https://github.com/shuljyli/MXReady/releases) 获取；若版本没有附件，应先自行构建。
 含网页的 wheel 与源码包同样发布到 [PyPI](https://pypi.org/project/mxready/)，联网环境可直接
@@ -150,7 +166,7 @@ Windows 把 `python3` 改为 `py -3`、`.venv/bin/` 改为 `.venv\Scripts\`。�
 <http://127.0.0.1:8000>。
 
 随包安装的命令有 `mxready-serve`、`mxready-scan`、`mxready-scan-public`、`mxready-scan-batch`、
-`mxready-build-bundle`、`mxready-runner`；MCP 前端属于可选依赖组，用
+`mxready-build-bundle`、`mxready-runner`。要在完整应用中启用 MCP 服务，可用
 `python -m pip install "mxready[mcp]"` 安装。数据库沿用 `mxready-serve` 的系统默认目录，
 升级只需 `python -m pip install -U mxready`，历史报告保持不变。
 
@@ -209,7 +225,8 @@ make release
 ```
 
 底层入口是 `python scripts/build_release.py`，默认执行 `npm ci` 和 `npm run build`，
-把前端复制到临时源码树的包资源中，再从 sdist 构建 wheel，最后组合三个 ZIP。
+把前端复制到临时源码树的包资源中，再从 sdist 构建 wheel。随后生成三种平台安装 ZIP，
+调用 `scripts/build_components.py` 构建 MCP 和 Skill，统一计算 SHA-256。
 已在本次构建中完成前端构建时，可以传 `--skip-frontend-build`，复用 `frontend/dist/`。
 构建器会检查 wheel 中是否包含全部网页资源。前端构建或 Python 打包失败时不输出本次新包。
 输出位置可以通过 `--output <目录>` 调整；同名产物会被本次成功构建覆盖。
@@ -221,19 +238,22 @@ packaging/                 受版本管理的安装模板
   windows/                 PowerShell 安装、启动脚本
   unix/                    Bash 安装、启动脚本
 scripts/build_release.py   构建编排，不放业务逻辑
+scripts/build_components.py 独立打包 MCP 和 Skill
 src/mxready/cli/serve.py    安装后的生产启动入口
 docs/installation.md       安装、升级、离线与构建说明
 dist/                      本地生成，Git 忽略
   mxready-1.1.0-windows.zip
   mxready-1.1.0-linux.zip
   mxready-1.1.0-macos.zip
+  mxready-mcp.zip
+  mxready-skills.zip
   mxready-1.1.0-py3-none-any.whl
   mxready-1.1.0.tar.gz
   SHA256SUMS.txt
   build-provenance.json
 ```
 
-ZIP 内仅保留 `packages/`、安装/启动入口、共享安装器、依赖约束、安装说明、许可证和 wheel 摘要。
+平台安装 ZIP 内仅保留 `packages/`、安装/启动入口、共享安装器、依赖约束、安装说明、许可证和 wheel 摘要。
 `.venv/` 安装时生成；用户数据库不放入发布包。不要提交 `dist/`、`build/`、下载依赖或虚拟环境。
 源码目录中的 `src/mxready/resources/` 只保留受维护的规则与 schema；网页资源仅在临时打包目录中合并。
 

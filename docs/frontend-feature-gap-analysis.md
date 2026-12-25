@@ -84,7 +84,9 @@ MCP 首次出现时解释为 **模型上下文协议（Model Context Protocol）
 | `list_rules` | `category=null`；`severity=null` | 分类和级别可选，过滤不区分大小写；级别为 `blocker`/`warning`/`info` |
 | `explain_rule` | 必填 `rule_id` | 精确匹配规则 ID，返回规则依据、建议、适用文件和参考资料 |
 
-当前共 5 个工具。第 3 节和第 11 节提到的“4 个工具”是最初方案与第一轮实施时的数量，`get_scan` 及 `get_report` 的分页参数于 2026-11-02 追加，见第 12 节。
+表中记录 2026-11-02 的 5 个工具。第 3 节和第 11 节记录初版的 4 个工具，后续增加的
+`get_scan` 和 `get_report` 分页见第 12 节。现行的 8 个默认工具和可选的工作区扫描见
+[MCP 工具说明](../mcp/README.md#工具与示例)。
 
 `scan_repository` 和 `get_report` 的发现按严重级别、路径、起始行排序，返回 `returned_findings`、`total_findings`、`findings_truncated`。接入说明必须提醒：Agent 收到的默认结果可能只是部分发现，不能把返回条数当作完整报告总数。
 
