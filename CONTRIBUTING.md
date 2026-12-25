@@ -2,6 +2,18 @@
 
 感谢你帮助改善国产 GPU 迁移工具链。MXReady 优先接受范围小、证据明确、可离线验证的贡献。
 
+## 本地开发
+
+准备 Python 3.11+、Git 和 Node.js 22+，在仓库根目录安装依赖并启动开发服务。
+
+| 平台 | 安装依赖 | 启动前后端 |
+| --- | --- | --- |
+| Linux / macOS | `make install` | `bash scripts/dev.sh` |
+| Windows PowerShell | `.\scripts\make.ps1 install` | `.\scripts\dev.ps1` |
+
+打开 <http://localhost:5173>。Vite 将 `/api` 请求转发到本地后端，接口文档位于
+<http://127.0.0.1:8000/docs>。运行下文的 Python 命令前，请先激活项目的 `.venv`。
+
 ## 开发流程
 
 1. 从最新 `main` 创建短生命周期分支；
