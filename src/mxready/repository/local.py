@@ -9,7 +9,7 @@ from pathlib import Path
 from mxready.errors import MxReadyError
 from mxready.models import ScanReport, ScanSource
 from mxready.repository.identity import parse_repository_url
-from mxready.scanning.indexer import build_file_index
+from mxready.scanning.indexer import FileIndex, build_file_index
 
 _SCP_LIKE_REMOTE = re.compile(
     r"^(?:[^@/:]+@)?(?P<host>[A-Za-z0-9._-]*\.[A-Za-z0-9-]+):(?P<path>[A-Za-z0-9._~/-]+)$"
@@ -41,7 +41,9 @@ def _run_git(repository_root: Path, *arguments: str, required: bool = False) -> 
         return ""
     if required and completed.returncode != 0:
         raise ValueError("Cannot verify the local Git worktree state")
-    return completed.stdout.strip() if completed.returncode == 0 else ""
+    if completed.returncode != 0:
+        return ""
+    return completed.stdout if "-z" in arguments else completed.stdout.strip()
 
 
 def source_state(repository_root: Path, commit: str) -> ScanSource:
@@ -65,6 +67,17 @@ def source_state(repository_root: Path, commit: str) -> ScanSource:
     return ScanSource(
         kind="working-tree" if status else "git-commit", actual_commit=head, dirty=bool(status)
     )
+
+
+def indexed_source(root: Path, state: ScanSource, index: FileIndex) -> tuple[ScanSource, int]:
+    """Git status omits ignored files. Only consider paths actually indexed by MXReady."""
+    if state.kind == "declared-directory":
+        return state, 0
+    tracked = set(_run_git(root, "ls-files", "--cached", "-z", required=True).split("\0"))
+    count = sum(item.relative_path not in tracked for item in index.files)
+    if count:
+        return state.model_copy(update={"kind": "working-tree"}), count
+    return state, 0
 
 
 def detect_commit(repository_root: Path) -> str:
@@ -122,11 +135,15 @@ def matches_workspace(root: Path, report: ScanReport) -> bool:
         ) != (repo.provider, repo.owner, repo.name):
             return False
         expected = source.model_copy(update={"input_digest": None})
-        if source_state(root, repo.commit) != expected:
+        before = source_state(root, repo.commit)
+        if before.actual_commit != expected.actual_commit or before.dirty != expected.dirty:
             return False
+        index = build_file_index(root)
+        actual, _ = indexed_source(root, before, index)
         return (
-            build_file_index(root).input_digest == source.input_digest
-            and source_state(root, repo.commit) == expected
+            actual == expected
+            and index.input_digest == source.input_digest
+            and source_state(root, repo.commit) == before
         )
     except (MxReadyError, OSError, ValueError, RuntimeError):
         return False

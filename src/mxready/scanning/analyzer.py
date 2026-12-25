@@ -24,7 +24,7 @@ from mxready.models import (
 )
 from mxready.repository.identity import parse_repository_url
 from mxready.scanning.facts import extract_project_facts
-from mxready.scanning.indexer import build_file_index
+from mxready.scanning.indexer import FileIndex, build_file_index
 from mxready.scanning.path_context import apply_path_context
 from mxready.scanning.regex_process import RegexWorkerCache
 from mxready.scanning.rule_engine import evaluate_rules, prefilter_status
@@ -63,9 +63,11 @@ class ScanAnalyzer:
         scan_id: UUID,
         stage_callback: Callable[[ScanStatus], None],
         source: ScanSource | None = None,
+        index: FileIndex | None = None,
     ) -> ScanReport:
         stage_callback(ScanStatus.INDEXING)
-        index = build_file_index(repository_root)
+        if index is None:
+            index = build_file_index(repository_root)
 
         stage_callback(ScanStatus.ANALYZING)
         facts = extract_project_facts(index)

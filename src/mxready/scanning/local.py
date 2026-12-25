@@ -4,8 +4,9 @@ from pathlib import Path
 from uuid import uuid4
 
 from mxready.models import AnalysisWarning, ScanReport
-from mxready.repository.local import source_state
+from mxready.repository.local import indexed_source, source_state
 from mxready.scanning.analyzer import ScanAnalyzer
+from mxready.scanning.indexer import build_file_index
 
 
 def analyze_local(
@@ -16,9 +17,11 @@ def analyze_local(
     commit: str,
     require_checkout: bool = False,
 ) -> ScanReport:
-    source = source_state(repository_root, commit)
-    if require_checkout and source.kind == "declared-directory":
+    before = source_state(repository_root, commit)
+    if require_checkout and before.kind == "declared-directory":
         raise ValueError("The workspace must be a Git repository root with a commit.")
+    index = build_file_index(repository_root)
+    source, untracked = indexed_source(repository_root, before, index)
     report = analyzer.analyze(
         repository_root,
         repository_url=repository_url,
@@ -26,10 +29,18 @@ def analyze_local(
         scan_id=uuid4(),
         stage_callback=lambda status: None,
         source=source,
+        index=index,
     )
-    if source_state(repository_root, commit) != source:
+    if source_state(repository_root, commit) != before:
         raise ValueError("Local HEAD or worktree state changed during the scan; retry it")
-    if source.kind != "git-commit":
+    if untracked:
+        report.analysis_warnings.append(
+            AnalysisWarning(
+                code="LOCAL_UNTRACKED_INPUT",
+                message=f"分析包含 {untracked} 个未跟踪文件，可能包含 Git 忽略的文件。",
+            )
+        )
+    if source.dirty or source.kind == "declared-directory":
         report = report.model_copy(
             update={
                 "analysis_warnings": [

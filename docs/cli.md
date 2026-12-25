@@ -269,6 +269,9 @@ mxready-scan tests/fixtures/repositories/cuda_extension --repo-url https://githu
 它只描述参与分析的文件，不是完整仓库、构建产物或可信执行证明。旧报告无此字段时继续读取。
 显式 `--commit` 与可探测的 HEAD 不同，或扫描前后 HEAD/工作区状态变化时，退出 1 且不写报告。
 工作区扫描仍然可用，报告会显式提示其提交号不包含未提交改动。
+若参与分析的文件不在 Git 索引中（包括被忽略的生成源码），报告会标记为
+`working-tree` 并通过 `LOCAL_UNTRACKED_INPUT` 记录文件数。
+`dirty` 保留 Git 的状态判断，因此此时也可能为 false。
 
 公开仓库和批量 CLI 与本地 CLI 共用终端编码回退，西文旧代码页使用英文摘要；
 编码无法表示的用户路径以转义字符输出，不会因打印结果而中断扫描或漏写批量汇总。
