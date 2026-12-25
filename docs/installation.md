@@ -273,7 +273,8 @@ dist/                      本地生成，Git 忽略
    项目页面的 **Publishing** 下维护。
 
 `v*` 标签触发时 `pypi` 作业排在 `install` 矩阵之后，只上传 wheel 与 sdist。PyPI 不允许覆盖已发布
-版本，重跑同一标签会直接失败，需要先递增 `pyproject.toml` 的版本号。
+版本。发布前若 PyPI 返回 404 才尝试上传。若版本已存在，必须核对 wheel 与 sdist 的文件名
+和 SHA-256，完全一致才跳过上传。查询失败或内容冲突会中止 GitHub 和 PyPI 两端发布。
 
 ### 首个版本从本地上传（可选，一次性）
 
