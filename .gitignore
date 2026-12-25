@@ -17,6 +17,8 @@ venv/
 # Python packaging
 /build/
 /dist/
+/mcp/dist/
+/mcp/build/
 
 # Environment
 .env

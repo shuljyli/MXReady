@@ -92,14 +92,14 @@ elseif ($Target -eq "test") {
 }
 elseif ($Target -eq "lint") {
   Assert-PythonEnv
-  & $Python -m ruff check src scripts tests packaging
+  & $Python -m ruff check src scripts tests packaging mcp/src mcp/tests
   Assert-LastExitCode "Python lint failed"
-  & $Python -m ruff format --check src scripts tests packaging
+  & $Python -m ruff format --check src scripts tests packaging mcp/src mcp/tests
   Assert-LastExitCode "Python format check failed"
 }
 elseif ($Target -eq "format") {
   Assert-PythonEnv
-  & $Python -m ruff format src scripts tests packaging
+  & $Python -m ruff format src scripts tests packaging mcp/src mcp/tests
   Assert-LastExitCode "Python format failed"
 }
 elseif ($Target -eq "typecheck") {

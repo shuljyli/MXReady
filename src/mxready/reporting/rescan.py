@@ -129,10 +129,10 @@ class Rescan:
         rows.append(verification_advice(self.current, language))
         return "\n".join(rows)
 
-    def render(
-        self, group: str = "changes", page: int = 1, language: str = DEFAULT_LANGUAGE
-    ) -> str:
-        """Provide only metadata and paths for the baseline, never its evidence or local path."""
+    def items(
+        self, group: str, language: str = DEFAULT_LANGUAGE
+    ) -> list[tuple[str, Finding, Finding | None]]:
+        """Group with stable tags for both terminal output and MCP pagination."""
 
         def t(zh: str, en: str) -> str:
             return tr(language, zh, en)
@@ -149,15 +149,26 @@ class Rescan:
                         "Two scans with identical conditions required.",
                     )
                 )
-            items.extend((t("新增或增加", "new/increased"), f, None) for f in self.regressions)
+            items.extend(("new/increased", f, None) for f in self.regressions)
         if group in {"changes", "added"}:
-            items.extend((t("新增", "added"), f, None) for f in diff.added)
+            items.extend(("added", f, None) for f in diff.added)
         if group == "changes":
-            items.extend((t("变化", "changed"), c.after, c.before) for c in diff.changes)
+            items.extend(("changed", c.after, c.before) for c in diff.changes)
         if group in {"changes", "removed"}:
-            items.extend((t("消失", "removed"), f, None) for f in diff.removed)
+            items.extend(("removed", f, None) for f in diff.removed)
         if group == "retained":
-            items.extend((t("保留", "retained"), f, None) for f in diff.retained)
+            items.extend(("retained", f, None) for f in diff.retained)
+        return items
+
+    def render(
+        self, group: str = "changes", page: int = 1, language: str = DEFAULT_LANGUAGE
+    ) -> str:
+        """Provide only metadata and paths for the baseline, never its evidence or local path."""
+
+        def t(zh: str, en: str) -> str:
+            return tr(language, zh, en)
+
+        items = self.items(group, language)
         pages = max(1, (len(items) + PAGE_SIZE - 1) // PAGE_SIZE)
         if not 1 <= page <= pages:
             raise ValueError(t(f"对比页码范围为 1–{pages}。", f"Comparison page range: 1–{pages}."))
@@ -187,6 +198,16 @@ class Rescan:
             # Only current positions can be looked up using finding_detail.
             index = numbers.get((item.rule_id, item.relative_path, item.severity))
             number = f"#{index}" if index else t("基线", "baseline")
+            label = t(
+                {
+                    "new/increased": "新增或增加",
+                    "added": "新增",
+                    "changed": "变化",
+                    "removed": "消失",
+                    "retained": "保留",
+                }[label],
+                label,
+            )
             rows.append(f"{label} · {number} {_location(item, old)}")
         return "\n".join(rows)
 

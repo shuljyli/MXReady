@@ -21,11 +21,11 @@ test:
 	$(PYTEST) --cov=mxready --cov=mxready_runner --cov-report=term-missing --cov-fail-under=80
 
 lint:
-	$(RUFF) check src scripts tests packaging
-	$(RUFF) format --check src scripts tests packaging
+	$(RUFF) check src scripts tests packaging mcp/src mcp/tests
+	$(RUFF) format --check src scripts tests packaging mcp/src mcp/tests
 
 format:
-	$(RUFF) format src scripts tests packaging
+	$(RUFF) format src scripts tests packaging mcp/src mcp/tests
 
 typecheck:
 	$(MYPY)

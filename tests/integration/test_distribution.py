@@ -14,6 +14,7 @@ def test_release_archives_contain_ui_and_platform_installers(tmp_path):
     build = run_path(str(root / "scripts" / "build_release.py"))
     source = tmp_path / "checkout"
     shutil.copytree(root / "src", source / "src", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(root / "mcp" / "src", source / "mcp" / "src")
     for filename in ("pyproject.toml", "README.md", "LICENSE"):
         shutil.copy2(root / filename, source / filename)
     for folder in ("packaging", "docs"):
@@ -91,6 +92,7 @@ def test_wheel_runs_outside_checkout_with_rules_schema_and_runner(tmp_path, repo
     for filename in ("pyproject.toml", "README.md", "LICENSE"):
         shutil.copy2(root / filename, source / filename)
     shutil.copytree(root / "src", source / "src", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(root / "mcp" / "src", source / "mcp" / "src")
     result = subprocess.run(
         [sys.executable, "-m", "build", "--no-isolation", "--outdir", str(tmp_path / "dist")],
         cwd=source,
@@ -104,6 +106,7 @@ def test_wheel_runs_outside_checkout_with_rules_schema_and_runner(tmp_path, repo
     assert result.returncode == 0, result.stdout + result.stderr
     installed = tmp_path / "installed"
     with zipfile.ZipFile(next((tmp_path / "dist").glob("*.whl"))) as wheel:
+        assert "mxready_mcp/server.py" in wheel.namelist()
         wheel.extractall(installed)
     report_path = tmp_path / "report.json"
     report_path.write_text(report_factory().model_dump_json(), encoding="utf-8")

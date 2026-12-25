@@ -32,6 +32,7 @@ export function McpIntegration({ report }: { report?: ScanReport }) {
     },
   } } }, null, 2);
 
+  const scanId = report?.scan_id ?? "请替换为实际扫描 UUID";
   const tools = [
     { name: "scan_repository", description: "扫描公开 GitHub / Gitee 仓库并等待结果。",
       parameters: "repo_url 必填；ref 默认 null；timeout_seconds 默认 300（30–1800）；max_findings 默认 20（1–500）。",
@@ -39,10 +40,22 @@ export function McpIntegration({ report }: { report?: ScanReport }) {
         ref: report?.repository.commit ?? null, timeout_seconds: 300, max_findings: 20 } },
     { name: "get_report", description: "按扫描 ID 读取同一数据库里的已完成报告。",
       parameters: "scan_id 必填；max_findings 默认 50（1–500）；cursor 使用上页 next_cursor，直到为 null；severity 和 file 支持按级别及精确文件路径筛选。",
-      args: { scan_id: report?.scan_id ?? "请替换为实际扫描 UUID", max_findings: 50 } },
+      args: { scan_id: scanId, max_findings: 50 } },
     { name: "get_scan", description: "超时后查询原任务的进度或失败原因，不会新建任务。",
       parameters: "scan_id 必填；扫描等待超时或客户端取消请求不会取消后台任务。",
-      args: { scan_id: report?.scan_id ?? "请替换为实际扫描 UUID" } },
+      args: { scan_id: scanId } },
+    { name: "get_finding_detail", description: "查看单条发现的命中位置、建议和引用。",
+      parameters: "number 取自 get_report 的原始编号，和筛选后的顺序无关。page 从 1 开始。",
+      args: { scan_id: scanId, number: 1, page: 1 } },
+    { name: "get_migration_plan", description: "按优先级合并迁移任务，列出验收步骤。",
+      parameters: "按 scan_id 查询，每页五项任务。language 可选 zh 或 en。",
+      args: { scan_id: scanId, page: 1, language: "zh" } },
+    { name: "compare_reports", description: "比较同一仓库的两次扫描，提示范围和分析条件变化。",
+      parameters: "group 可选 changes、added、removed、retained 或 blockers。每页八项。",
+      args: { baseline_id: "请替换为基线扫描 UUID", current_id: scanId, group: "changes", page: 1 } },
+    { name: "scan_workspace", description: "可选工具，仅在启动 MCP 时指定 --workspace 后启用。",
+      parameters: "只扫描用户指定的可信 Git 根目录，可能返回本地源码片段。最近四份结果仅在当前进程内可用。",
+      args: { max_findings: 20 } },
     { name: "list_rules", description: "列出当前规则，可按分类和默认严重级别过滤。",
       parameters: "category、severity 默认 null；过滤不区分大小写；级别为 blocker / warning / info。",
       args: { category: null, severity: "blocker" } },
@@ -56,7 +69,7 @@ export function McpIntegration({ report }: { report?: ScanReport }) {
     <section className="report-section prose">
       <span className="status-label">stdio 接入方式</span>
       <h2>让 Agent 使用 MXReady</h2>
-      <p>MCP 是模型上下文协议（Model Context Protocol）。支持该协议的编码 Agent 可调用下列五个工具。静态结果与真机验证分开，不提供兼容率。</p>
+      <p>MCP 是模型上下文协议（Model Context Protocol）。默认提供八个工具。本地工作区扫描需单独启用。静态结果与真机验证分开，不提供兼容率。</p>
       <p>这里提供安装和配置说明。网页无法检测本机 MCP 依赖或客户端连接状态；Web 服务正常也不代表 MCP 已连接。</p>
     </section>
 
@@ -70,6 +83,7 @@ export function McpIntegration({ report }: { report?: ScanReport }) {
       <h2>1. 安装可选依赖</h2>
       <p>准备 Python 3.11+、Git 和独立 Python 环境。在源码根目录，激活目标环境后执行：</p>
       <CodeSnippet label="复制 MCP 安装命令" text={'python -m pip install -e ".[mcp]"'} />
+      <p>只需要 MCP 时，可在新环境中安装独立源码包 <code>python -m pip install ./mxready-mcp.zip</code>。请与完整应用分开安装。</p>
       <p>由客户端启动 <code>mxready-mcp</code>。下方配置使用同一环境的 Python 绝对路径和 <code>-m mxready.mcp.server</code>，避免调用错误环境。日志写入 stderr，stdout 用于协议消息。</p>
     </section>
 
@@ -100,7 +114,7 @@ export function McpIntegration({ report }: { report?: ScanReport }) {
     </section>
 
     <section className="report-section prose" aria-label="MCP 工具目录">
-      <h2>3. 五个可用工具</h2>
+      <h2>3. 工具与调用示例</h2>
       <p>以下示例是工具名与参数说明，供客户端调用时参考，并非通用协议报文。</p>
       <div className="tool-list">{tools.map((tool) => <article className="tool-card" key={tool.name}>
         <h3>{tool.name}</h3><p>{tool.description}</p><p className="muted">{tool.parameters}</p>

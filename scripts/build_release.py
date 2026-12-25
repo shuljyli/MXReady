@@ -29,6 +29,11 @@ def stage_source(root: Path, destination: Path) -> None:
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.egg-info"),
     )
     shutil.copytree(frontend, destination / "src" / "mxready" / "resources" / "frontend")
+    shutil.copytree(
+        root / "mcp" / "src",
+        destination / "mcp" / "src",
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.egg-info"),
+    )
 
 
 def build_archives(root: Path, wheel: Path, output: Path, version: str) -> list[Path]:
@@ -99,6 +104,11 @@ def main(argv: list[str] | None = None) -> int:
                     if f"mxready/resources/frontend/{relative}" not in wheel.namelist():
                         raise ValueError(f"Frontend asset missing from wheel: {relative}")
         build_archives(root, wheels[0], output, version)
+        subprocess.run(
+            [sys.executable, str(root / "scripts/build_components.py"), "--output", str(output)],
+            check=True,
+            timeout=60,
+        )
         revision = subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False
         )

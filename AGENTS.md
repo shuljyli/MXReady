@@ -6,6 +6,8 @@ MXReady statically assesses PyTorch CUDA extensions for migration to MetaX MXMAC
 
 - `src/mxready/`: FastAPI endpoints, domain models, scanning, reporting, and CLI entry points.
 - `src/mxready/agent/`: optional BYOK code workspace (provider config, keyring/encrypted vault, model providers, read-only/elevated tools, approvals, audit); never imported by Web or the runner.
+- `mcp/src/mxready_mcp/`: standalone stdio adapter. Keep `mxready.mcp.server` working. Local scanning requires an explicit host-selected trusted checkout. Never accept model-selected paths or publish workspace reports to the Web store.
+- `skills/mxready-migration/`: optional migration guidance usable without MCP. Keep both downloads independent and test `scripts/build_components.py` outside the checkout.
 - `src/mxready_runner/`: user-controlled hardware verification CLI.
 - `frontend/src/`: React/TypeScript components, API client, styles, and colocated tests; builds to `frontend/dist/`.
 - `src/mxready/resources/rules/v1/` and `src/mxready/resources/schemas/`: versioned YAML rules and verification-result schema.
