@@ -30,6 +30,29 @@ class FixtureArchiveClient(FixtureGitClient):
     pass
 
 
+def test_public_rescans_preserve_evidence_and_compare(tmp_path):
+    from mxready.reporting.comparison import compare_reports
+
+    def scan():
+        return generate_public_report(
+            "https://github.com/example/project",
+            label="demo",
+            output_dir=tmp_path / "out",
+            work_dir=tmp_path / "tmp",
+            git_client=FixtureGitClient(
+                Path("tests/fixtures/repositories/cuda_extension"), "a" * 40
+            ),
+        )
+
+    before = scan()
+    original = {file: file.read_bytes() for file in (tmp_path / "out").iterdir()}
+    after = scan()
+    assert before.scan_id != after.scan_id
+    assert not compare_reports(before, after).changes
+    assert len(list((tmp_path / "out").iterdir())) == 6
+    assert all(file.read_bytes() == data for file, data in original.items())
+
+
 def test_generate_public_report_clones_with_limits_and_writes_pinned_outputs(
     tmp_path: Path,
 ) -> None:

@@ -6,9 +6,10 @@ import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from uuid import NAMESPACE_URL, uuid5
+from uuid import uuid4
 
 from mxready import __version__
+from mxready.cli.outputs import write_output_group
 from mxready.config import Settings
 from mxready.errors import MxReadyError
 from mxready.models import ScanReport, StaticStatus
@@ -41,6 +42,7 @@ def generate_public_report(
     work_dir: Path,
     requested_ref: str | None = None,
     pin_output_to_commit: bool = False,
+    on_export: Callable[[str], None] | None = None,
     git_client: GitClient | None = None,
     archive_client: GitHubArchiveClient | None = None,
     analyzer_factory: Callable[[], ScanAnalyzer] = public_scan_analyzer,
@@ -76,29 +78,34 @@ def generate_public_report(
             repository_root,
             repository_url=identity.clone_url,
             commit=commit,
-            scan_id=uuid5(NAMESPACE_URL, f"{identity.clone_url}@{commit}"),
+            scan_id=uuid4(),
             stage_callback=lambda status: None,
         )
 
     stem = f"{label}-{commit[:12]}" if pin_output_to_commit else label
-    (output_dir / f"{stem}.json").write_text(
-        report.model_dump_json(indent=2) + "\n",
-        encoding="utf-8",
+    written = write_output_group(
+        output_dir,
+        stem,
+        report.scan_id,
+        {
+            "json": report.model_dump_json(indent=2) + "\n",
+            "md": render_markdown(report),
+            "sarif": render_sarif(report),
+        },
     )
-    (output_dir / f"{stem}.md").write_text(
-        render_markdown(report),
-        encoding="utf-8",
-    )
-    (output_dir / f"{stem}.sarif").write_text(render_sarif(report), encoding="utf-8")
+    if on_export is not None:
+        on_export(written)
     return report
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _build_parser().parse_args(argv)
     try:
+        stems: list[str] = []
         report = generate_public_report(
             arguments.repository_url,
             label=arguments.label,
+            on_export=stems.append,
             output_dir=Path(arguments.output),
             work_dir=Path(arguments.work_dir),
             requested_ref=arguments.ref,
@@ -110,7 +117,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(
         terminal_summary(
             report,
-            output_note=f"{arguments.label}.json / {arguments.label}.md",
+            output_note=f"{stems[0]}.json / {stems[0]}.md / {stems[0]}.sarif",
         )
     )
     if report.static_status is StaticStatus.FAILED:
@@ -134,7 +141,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Lowercase output label containing only letters, numbers, and hyphens",
     )
     parser.add_argument("--ref", help="Optional branch, tag, or 40-character commit")
-    parser.add_argument("--output", required=True, help="Directory for JSON and Markdown")
+    parser.add_argument("--output", required=True, help="Directory for JSON, Markdown and SARIF")
     parser.add_argument(
         "--work-dir",
         default="data/public-scan-work",

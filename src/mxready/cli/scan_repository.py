@@ -4,10 +4,10 @@ import argparse
 import re
 import sys
 from collections.abc import Sequence
-from contextlib import ExitStack
 from pathlib import Path
 
 from mxready import __version__
+from mxready.cli.outputs import write_output_group
 from mxready.config import Settings
 from mxready.errors import MxReadyError
 from mxready.models import ScanReport, StaticStatus
@@ -135,26 +135,7 @@ def _write_outputs(output_dir: Path, stem: str, report: ScanReport) -> str:
         "svg": render_badge(report),
         "sarif": render_sarif(report),
     }
-    for candidate in (stem, f"{stem}-{report.scan_id.hex}"):
-        created: list[Path] = []
-        try:
-            with ExitStack() as stack:
-                streams = []
-                for extension, content in outputs.items():
-                    path = output_dir / f"{candidate}.{extension}"
-                    stream = stack.enter_context(path.open("x", encoding="utf-8"))
-                    created.append(path)
-                    streams.append((stream, content))
-                for stream, content in streams:
-                    stream.write(content)
-        except BaseException as error:
-            for path in created:
-                path.unlink(missing_ok=True)
-            if isinstance(error, FileExistsError):
-                continue
-            raise
-        return candidate
-    raise FileExistsError("Report output names already exist; use a different output directory")
+    return write_output_group(output_dir, stem, report.scan_id, outputs)
 
 
 if __name__ == "__main__":
