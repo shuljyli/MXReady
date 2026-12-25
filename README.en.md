@@ -1,7 +1,7 @@
 # MXReady
 
 [![CI](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml/badge.svg)](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.1.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.3-blue)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 
@@ -29,10 +29,10 @@ You can also browse a [sample report](examples/reports/pytorch-extension-cpp.md)
 
 Choose an asset from [Releases](https://github.com/shuljyli/MXReady/releases) and follow the [installation guide](docs/installation.md).
 
-- Windows · `mxready-1.1.0-windows.zip`
-- Linux · `mxready-1.1.0-linux.zip`
-- macOS · `mxready-1.1.0-macos.zip`
-- Python wheel · `mxready-1.1.0-py3-none-any.whl`
+- Windows · `mxready-1.0.3-windows.zip`
+- Linux · `mxready-1.0.3-linux.zip`
+- macOS · `mxready-1.0.3-macos.zip`
+- Python wheel · `mxready-1.0.3-py3-none-any.whl`
 
 </details>
 
