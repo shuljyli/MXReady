@@ -5,6 +5,19 @@
 
 ## [Unreleased]
 
+## [1.0.4] - 待发布
+
+### Fixed
+
+- 规则集升级到 v6。限制 cu-bridge 降级范围，识别 CMake 中直接指定的 nvcc，
+  减少主机内联汇编误判。终端摘要优先列出最终级别为阻塞的发现。严格 CI 基线需重新生成。
+- 零输入扫描保留诊断报告，静态状态为 `failed`，CLI 返回 1。Git 忽略的已分析文件会标为工作区输入。
+- 公开仓库每次扫描生成独立 ID。重扫保留同名报告及批次汇总，CSV 链接实际文件。
+- 仪表盘先分页再读取报告，跳过无效阻塞计数和空扫描。网页拒绝同次扫描对比，
+  按规则和路径合并复核选项。批量 JSON 区分结果未知、拒绝与未提交。
+- Windows 终端取消扫描时由 Job Object 清理后代，包括直接父进程已结束的情形。
+- 发布前校验 PyPI 同版本分发包的文件名和摘要。查询失败或内容冲突时停止发布。
+
 ## [1.0.3] - 2026-12-25
 
 **MCP 服务和迁移 Skill 现在可以分别下载、独立使用。**
@@ -445,7 +458,8 @@ MXMACA；正式版本将在后续发布。
 - Web 扫描路径永不执行被扫描仓库中的代码。
 - 仓库地址主机白名单、受限 Git 获取、只读索引与上传结果严格校验。
 
-[Unreleased]: https://github.com/shuljyli/MXReady/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/shuljyli/MXReady/compare/v1.0.4...HEAD
+[1.0.4]: https://github.com/shuljyli/MXReady/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/shuljyli/MXReady/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/shuljyli/MXReady/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/shuljyli/MXReady/compare/v1.0.0...v1.0.1

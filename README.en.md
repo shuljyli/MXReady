@@ -1,7 +1,7 @@
 # MXReady
 
 [![CI](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml/badge.svg)](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.0.3-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.4-blue)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 
@@ -11,6 +11,10 @@ MXReady scans PyTorch CUDA extensions for code that may need changes when moving
 For example, if a kernel assumes a warp always has 32 threads, the report flags the file and line and suggests a fix.
 
 The scanner reads source files without running project code. Confirm compatibility on [MetaX hardware](docs/runner.md).
+
+Version 1.0.4 uses ruleset v6. Regenerate baselines for strict CI comparisons. A scan with no
+analyzable files keeps its diagnostic report and exits with code 1. Public and batch rescans
+preserve previous reports. See the [CLI guide](docs/cli.md).
 
 ## Quick start
 
@@ -29,10 +33,10 @@ You can also browse a [sample report](examples/reports/pytorch-extension-cpp.md)
 
 Choose an asset from [Releases](https://github.com/shuljyli/MXReady/releases) and follow the [installation guide](docs/installation.md).
 
-- Windows · `mxready-1.0.3-windows.zip`
-- Linux · `mxready-1.0.3-linux.zip`
-- macOS · `mxready-1.0.3-macos.zip`
-- Python wheel · `mxready-1.0.3-py3-none-any.whl`
+- Windows · `mxready-1.0.4-windows.zip`
+- Linux · `mxready-1.0.4-linux.zip`
+- macOS · `mxready-1.0.4-macos.zip`
+- Python wheel · `mxready-1.0.4-py3-none-any.whl`
 
 </details>
 

@@ -49,7 +49,7 @@ curl -s http://127.0.0.1:8000/api/health
 ```
 
 ```json
-{ "status": "ok", "version": "1.0.3" }
+{ "status": "ok", "version": "1.0.4" }
 ```
 
 ## 2. 规则目录
@@ -156,7 +156,7 @@ curl -s http://127.0.0.1:8000/api/scans/2f9a1c1e-0000-0000-0000-000000000000/rep
 | `findings[]` | 每条含 `rule_id` / `severity` / `category` / `relative_path` / `line_start` / `line_end` / `evidence` / `message` / `recommendation` / `references` / `count`（同规则同文件聚合命中数） |
 | `migration_checklist[]` | 按规则分组的迁移待办清单 |
 | `analysis_warnings[]` | 索引阶段警告（如文件过大被跳过），与 findings 分离 |
-| `static_status` | `passed` / `warnings` / `blocked` / `failed` |
+| `static_status` | `passed` / `warnings` / `blocked` / `failed`。无可分析文件时会生成诊断报告，任务为 `completed`，静态状态为 `failed` |
 | `verification_status` | `not-run` / `verified` / `failed` / `stale` |
 
 ### `GET /api/scans/{scan_id}/report.md`
@@ -189,7 +189,8 @@ curl -s 'http://127.0.0.1:8000/api/dashboard?q=extension&limit=20&offset=0'
 
 响应含 `items`、`total`、`limit`、`offset`；`items[]` 为 `repo_url`、`scan_count`、`latest_scan_id`、`latest_status`、`latest_created_at` 与 `blocker_trend[]`（每点为 `scan_id`、`scanned_at`、`blocker_count`，按时间升序、最多 20 点）。趋势只统计阻塞项数量变化，不代表兼容率，也不汇总任何百分比指标。旧报告（无 summary 元数据）按 findings 中的阻塞项回退计数。
 
-趋势只纳入任务状态为 `completed` 的报告。时间缺少时区、无法解析，或缺少可用计数与 findings
+趋势只纳入任务状态为 `completed` 且有有效分析结果的报告。空扫描、非法计数（含布尔值、负数）、
+时间缺少时区、无法解析，或缺少可用计数与 findings
 列表的旧记录不生成趋势点，不猜测时区或计数；仓库扫描次数与最近任务状态仍包含这些任务。
 
 ## 7. 下载验证包
