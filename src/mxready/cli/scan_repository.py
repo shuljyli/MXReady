@@ -4,13 +4,13 @@ import argparse
 import re
 import sys
 from collections.abc import Sequence
-from contextlib import ExitStack
 from pathlib import Path
 
 from mxready import __version__
+from mxready.cli.outputs import write_output_group
 from mxready.config import Settings
 from mxready.errors import MxReadyError
-from mxready.models import ScanReport
+from mxready.models import ScanReport, StaticStatus
 from mxready.reporting.badge import render_badge
 from mxready.reporting.comparison import new_blockers
 from mxready.reporting.markdown import render_markdown
@@ -53,7 +53,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         output_dir = Path(arguments.output)
         output_dir.mkdir(parents=True, exist_ok=True)
         stem = _write_outputs(output_dir, f"{identity.name}-{commit[:12]}", report)
-        if baseline is not None:
+        if baseline is not None and report.static_status != StaticStatus.FAILED:
             print(f"New or increased blocker groups: {len(blockers)}")
     except (MxReadyError, OSError, ValueError) as error:
         print_terminal(f"MXReady scan error: {error}", file=sys.stderr)
@@ -64,6 +64,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             report, output_note=f"{stem}.json / {stem}.md / {stem}.svg / {stem}.sarif"
         )
     )
+    if report.static_status == StaticStatus.FAILED:
+        return 1
     return 2 if blockers else 0
 
 
@@ -79,7 +81,10 @@ def _load_baseline(value: str | None, *, fail_on: str) -> ScanReport | None:
         content = stream.read(maximum + 1)
     if len(content) > maximum:
         raise ValueError("Baseline exceeds 20 MiB")
-    return ScanReport.model_validate_json(content)
+    baseline = ScanReport.model_validate_json(content)
+    if baseline.static_status == StaticStatus.FAILED or baseline.has_no_input:
+        raise ValueError("Baseline has no usable analysis; regenerate it")
+    return baseline
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -130,26 +135,7 @@ def _write_outputs(output_dir: Path, stem: str, report: ScanReport) -> str:
         "svg": render_badge(report),
         "sarif": render_sarif(report),
     }
-    for candidate in (stem, f"{stem}-{report.scan_id.hex}"):
-        created: list[Path] = []
-        try:
-            with ExitStack() as stack:
-                streams = []
-                for extension, content in outputs.items():
-                    path = output_dir / f"{candidate}.{extension}"
-                    stream = stack.enter_context(path.open("x", encoding="utf-8"))
-                    created.append(path)
-                    streams.append((stream, content))
-                for stream, content in streams:
-                    stream.write(content)
-        except BaseException as error:
-            for path in created:
-                path.unlink(missing_ok=True)
-            if isinstance(error, FileExistsError):
-                continue
-            raise
-        return candidate
-    raise FileExistsError("Report output names already exist; use a different output directory")
+    return write_output_group(output_dir, stem, report.scan_id, outputs)
 
 
 if __name__ == "__main__":

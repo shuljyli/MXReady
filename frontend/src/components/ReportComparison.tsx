@@ -35,10 +35,15 @@ export function ReportComparison({ report }: { report: ScanReport }) {
   async function compare() {
     active.current?.abort(); setBaseline(null); setError(""); setOffset(0);
     if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id.trim())) { setError("请输入完整的扫描 UUID。"); return; }
+    if (id.trim().toLowerCase() === report.scan_id.toLowerCase()) {
+      setError("两边是同一次扫描，请选择另一份报告。");
+      return;
+    }
     const controller = new AbortController(); active.current = controller; setBusy(true);
     try {
       const value = await getReport(id.trim(), controller.signal);
       compareReports(value, report);
+      if (value.scan_id === report.scan_id) throw new Error("两边是同一次扫描，请选择另一份报告。");
       if (!controller.signal.aborted) setBaseline(value);
     } catch (err) { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "无法对比报告"); }
     finally { if (!controller.signal.aborted) setBusy(false); }
@@ -57,6 +62,8 @@ export function ReportComparison({ report }: { report: ScanReport }) {
     {comparison && baseline ? <>
       <p>基线 {baseline.repository.commit.slice(0, 12)} → 当前 {report.repository.commit.slice(0, 12)}</p>
       <p>基线规则 v{baseline.ruleset_version} / 工具 v{baseline.tool_version} → 当前规则 v{report.ruleset_version} / 工具 v{report.tool_version}</p>
+      <p>分析文件 {baseline.coverage?.analyzed_files ?? "未知"} → {report.coverage?.analyzed_files ?? "未知"}。
+        发现消失也可能源于文件改名或扫描范围变化，请核对跳过原因。</p>
       {comparison.conditionsChanged ? <p role="status">规则、工具或分析配置已变化；差异可能来自分析条件变化，不能全部视为代码整改效果。</p> : null}
       {!baseline.ruleset_digest || !report.ruleset_digest ? <p>旧报告缺少规则摘要，无法确认规则内容完全相同。</p> : null}
       <p role="status">新增 {comparison.added.length} · 消失 {comparison.removed.length} · 保留 {comparison.retained.length} · 级别变化 {comparison.severityChanged.length} · 次数变化 {comparison.countChanged.length}</p>

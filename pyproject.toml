@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mxready"
-version = "1.0.3"
+version = "1.0.4"
 description = "Static readiness checks for moving PyTorch CUDA extensions to MetaX MXMACA"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -128,6 +128,13 @@ show_error_codes = true
 # Optional extras (`.[mcp]`, `.[agent]`) so the dev install can type-check without them.
 module = ["yaml.*", "mcp.*", "keyring.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The optional MCP SDK pulls in rpds via jsonschema. Recent rpds stubs use
+# 3.12 type parameters, but this project targets 3.11 and never imports rpds.
+module = "rpds.*"
+follow_imports = "skip"
+follow_imports_for_stubs = true
 
 [tool.coverage.run]
 # 只统计语句覆盖率会漏掉"分支只走了一半"的情况，发布前按分支口径衡量。

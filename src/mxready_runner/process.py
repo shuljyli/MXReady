@@ -54,6 +54,21 @@ def _terminate_tree(process: subprocess.Popen[bytes]) -> None:
             process.kill()
 
 
+def supervised_command(command: Sequence[str]) -> list[str]:
+    """Keep the job handle in the direct child, even when using a Windows venv."""
+    if sys.platform != "win32":
+        return list(command)
+    # Bypass the venv launcher for the supervisor only. The payload still
+    # receives the caller's original interpreter and argument array.
+    return [
+        getattr(sys, "_base_executable", None) or sys.executable,
+        "-I",
+        "-S",
+        str(Path(__file__).with_name("_windows_job.py")),
+        *command,
+    ]
+
+
 def run_command(
     command: Sequence[str],
     *,
@@ -62,15 +77,7 @@ def run_command(
     env: dict[str, str] | None = None,
 ) -> CompletedProcess[str]:
     deadline = time.monotonic() + timeout
-    actual_command = list(command)
-    if sys.platform == "win32":
-        actual_command = [
-            sys.executable,
-            "-I",
-            "-S",
-            str(Path(__file__).with_name("_windows_job.py")),
-            *actual_command,
-        ]
+    actual_command = supervised_command(command)
     with subprocess.Popen(
         actual_command,
         shell=False,

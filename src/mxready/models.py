@@ -228,6 +228,13 @@ class ScanReport(StrictModel):
     static_status: StaticStatus
     verification_status: VerificationStatus
 
+    @property
+    def has_no_input(self) -> bool:
+        """Missing legacy coverage alone does not imply an empty scan."""
+        return (self.coverage is not None and self.coverage.analyzed_files == 0) or any(
+            warning.code == "NO_ANALYZABLE_SOURCE" for warning in self.analysis_warnings
+        )
+
 
 class VerificationCheck(StrictModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -401,7 +408,7 @@ def calculate_static_status(summary: ScanSummary) -> StaticStatus:
 
 
 def calculate_badge_status(report: ScanReport) -> BadgeStatus:
-    if report.static_status is StaticStatus.FAILED:
+    if report.static_status is StaticStatus.FAILED or report.has_no_input:
         return BadgeStatus.SCAN_FAILED
     if report.static_status is StaticStatus.BLOCKED:
         return BadgeStatus.BLOCKED

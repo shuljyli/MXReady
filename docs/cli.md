@@ -269,6 +269,9 @@ mxready-scan tests/fixtures/repositories/cuda_extension --repo-url https://githu
 它只描述参与分析的文件，不是完整仓库、构建产物或可信执行证明。旧报告无此字段时继续读取。
 显式 `--commit` 与可探测的 HEAD 不同，或扫描前后 HEAD/工作区状态变化时，退出 1 且不写报告。
 工作区扫描仍然可用，报告会显式提示其提交号不包含未提交改动。
+若参与分析的文件不在 Git 索引中（包括被忽略的生成源码），报告会标记为
+`working-tree` 并通过 `LOCAL_UNTRACKED_INPUT` 记录文件数。
+`dirty` 保留 Git 的状态判断，因此此时也可能为 false。
 
 公开仓库和批量 CLI 与本地 CLI 共用终端编码回退，西文旧代码页使用英文摘要；
 编码无法表示的用户路径以转义字符输出，不会因打印结果而中断扫描或漏写批量汇总。
@@ -290,7 +293,9 @@ MXReady: blocked | 阻断 1 · 警告 2 · 提示 3
 
 ## 公开仓库证据与验证包（mxready-scan-public / mxready-build-bundle）
 
-需要生成固定文件名的公开报告时，可使用同一套主机白名单、Git 限制和只读分析器：
+使用标签生成公开报告时，沿用同一套主机白名单、Git 限制和只读分析器。
+每次扫描都有独立 ID。JSON、Markdown、SARIF 任一同名文件已存在时，整组文件名追加扫描 ID。
+重复执行后请使用终端打印的实际名称生成验证包。
 
 ```bash
 mxready-scan-public https://github.com/pytorch/extension-cpp \
@@ -331,6 +336,8 @@ mxready-scan-batch repos.txt --output data/batch
 
 `batch-summary.csv`（UTF-8 BOM，Excel 可直接打开）逐仓记录提交、状态、三档计数、
 主要规则与报告文件；`batch-summary.md` 生成带链接的汇总表，适合直接贴进评估结论。
+同一提交的不同 ref 各自保留报告，CSV 指向实际导出文件。
+已有汇总时，新汇总的 CSV 与 Markdown 文件名会追加同一个批次 ID。
 退出码：`0` 全部成功且无阻塞，`2` 成功但存在阻塞仓库，`1` 存在扫描失败。
 
 输入方式请按场景选择：Web 支持单仓和每批最多 10 个公开仓库 URL，提供进度、失败项新建重试与汇总 JSON；本地目录使用 `mxready-scan`，大型清单使用上述批量 CLI。Web 批量在文本框逐行输入，不上传清单文件或源码 ZIP。

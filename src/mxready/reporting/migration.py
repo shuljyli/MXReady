@@ -130,9 +130,7 @@ def migration_tasks(report: ScanReport) -> list[MigrationTask]:
 
 
 def verification_advice(report: ScanReport, language: str) -> str:
-    if (report.coverage is not None and report.coverage.analyzed_files == 0) or any(
-        warning.code == "NO_ANALYZABLE_SOURCE" for warning in report.analysis_warnings
-    ):
+    if report.has_no_input:
         return tr(
             language,
             "没有可分析的源码。先检查扫描目录和排除项，再重新扫描。",

@@ -19,6 +19,8 @@ info 会放跑。
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
+
 from mxready.models import AnalysisWarning, Finding, Severity
 from mxready.scanning.facts import ProjectFacts
 
@@ -49,6 +51,12 @@ def apply_toolchain_profile(
     if not facts.flags.get(CU_BRIDGE_FLAG):
         return findings, []
 
+    # A sibling project may build with a different compiler. Only downgrade
+    # declarations next to the observed entry point.
+    directories = {
+        PurePosixPath(location.relative_path).parent
+        for location in facts.locations.get(f"fact:{CU_BRIDGE_FLAG}", ())
+    }
     adjusted: list[Finding] = []
     downgraded_rules: dict[str, set[str]] = {}
     for finding in findings:
@@ -57,6 +65,7 @@ def apply_toolchain_profile(
             target is None
             or finding.severity is not Severity.BLOCKER
             or not _is_build_definition(finding.relative_path)
+            or PurePosixPath(finding.relative_path).parent not in directories
         ):
             adjusted.append(finding)
             continue

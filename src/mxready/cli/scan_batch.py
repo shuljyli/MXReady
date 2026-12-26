@@ -18,11 +18,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
+from uuid import uuid4
 
 from mxready import __version__
 from mxready.cli.generate_public_report import generate_public_report, public_scan_analyzer
+from mxready.cli.outputs import write_output_group
 from mxready.errors import MxReadyError
-from mxready.models import ScanReport, Severity
+from mxready.models import ScanReport, Severity, StaticStatus
 from mxready.reporting.terminal import print_terminal
 from mxready.repository.identity import parse_repository_url
 from mxready.scanning.analyzer import ScanAnalyzer
@@ -47,6 +49,10 @@ class BatchOutcome:
     entry: BatchEntry
     report: ScanReport | None
     error: str | None
+
+    @property
+    def succeeded(self) -> bool:
+        return self.report is not None and self.report.static_status != StaticStatus.FAILED
 
 
 def load_batch_entries(source: str) -> list[BatchEntry]:
@@ -152,6 +158,7 @@ def _scan_entries(
             repository_labels[identity.clone_url] = label
             used_labels.add(label)
         try:
+            exports: list[str] = []
             report = scan_fn(
                 entry.repository_url,
                 label=label,
@@ -159,10 +166,11 @@ def _scan_entries(
                 work_dir=work_dir,
                 requested_ref=entry.requested_ref,
                 pin_output_to_commit=True,
+                on_export=exports.append,
             )
             outcome = BatchOutcome(
                 display=f"{identity.owner}/{identity.name}",
-                label=f"{label}-{report.repository.commit[:12]}",
+                label=exports[0],
                 entry=entry,
                 report=report,
                 error=None,
@@ -235,7 +243,7 @@ def _csv_row(outcome: BatchOutcome) -> list[str]:
         str(summary.total_count),
         "; ".join(_top_rules(report)),
         f"{outcome.label}.md",
-        "",
+        "NO_ANALYZABLE_SOURCE" if report.has_no_input else "",
     ]
 
 
@@ -257,7 +265,7 @@ def render_batch_markdown(
     ruleset_version: str | None = None,
     ruleset_digest: str | None = None,
 ) -> str:
-    succeeded = [outcome for outcome in outcomes if outcome.report is not None]
+    succeeded = [outcome for outcome in outcomes if outcome.succeeded]
     blocked = sum(
         1
         for outcome in succeeded
@@ -358,24 +366,25 @@ def main(argv: Sequence[str] | None = None) -> int:
             progress=show,
         )
         output_dir.mkdir(parents=True, exist_ok=True)
-        (output_dir / "batch-summary.csv").write_text(
-            render_batch_csv(outcomes),
-            encoding="utf-8-sig",
-        )
         succeeded = [outcome.report for outcome in outcomes if outcome.report is not None]
-        (output_dir / "batch-summary.md").write_text(
-            render_batch_markdown(
-                outcomes,
-                ruleset_version=succeeded[0].ruleset_version if succeeded else None,
-                ruleset_digest=succeeded[0].ruleset_digest if succeeded else None,
-            ),
-            encoding="utf-8",
+        summary_stem = write_output_group(
+            output_dir,
+            "batch-summary",
+            uuid4(),
+            {
+                "csv": "\ufeff" + render_batch_csv(outcomes),
+                "md": render_batch_markdown(
+                    outcomes,
+                    ruleset_version=succeeded[0].ruleset_version if succeeded else None,
+                    ruleset_digest=succeeded[0].ruleset_digest if succeeded else None,
+                ),
+            },
         )
     except OSError as error:
         print_terminal(f"MXReady batch error: {error}", file=sys.stderr)
         return 1
 
-    succeeded_count = sum(1 for outcome in outcomes if outcome.report is not None)
+    succeeded_count = sum(outcome.succeeded for outcome in outcomes)
     blocked_count = sum(
         1
         for outcome in outcomes
@@ -389,9 +398,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"blocked {blocked_count}"
         ),
     )
+    csv_path = output_dir / f"{summary_stem}.csv"
+    md_path = output_dir / f"{summary_stem}.md"
     print_terminal(
-        f"报告: {output_dir / 'batch-summary.csv'} 与 {output_dir / 'batch-summary.md'}",
-        english=f"Reports: {output_dir / 'batch-summary.csv'} / {output_dir / 'batch-summary.md'}",
+        f"报告: {csv_path} 与 {md_path}",
+        english=f"Reports: {csv_path} / {md_path}",
     )
     if succeeded_count < total:
         return 1

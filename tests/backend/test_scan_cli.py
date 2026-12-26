@@ -235,6 +235,26 @@ def test_cli_rejects_a_worktree_that_changes_from_clean_during_analysis(tmp_path
     assert not output.exists()
 
 
+def test_clean_git_with_ignored_source_records_worktree_snapshot(tmp_path):
+    from mxready.models import ScanReport
+    from mxready.repository.local import matches_workspace
+
+    repo = tmp_path / "repo"
+    _make_git_clone(repo, "https://github.com/example/project")
+    (repo / ".git/info/exclude").write_text("local.cu\nlocal.bin\n")
+    (repo / "local.bin").write_bytes(b"\x00")
+    (repo / "local.cu").write_text("#define WARP_SIZE 32\n")
+    output = tmp_path / "out"
+    assert main([str(repo), "--output", str(output)]) == 2
+    report = ScanReport.model_validate_json(next(output.glob("*.json")).read_bytes())
+    assert report.source.kind == "working-tree"
+    assert report.source.dirty is False
+    assert any(w.code == "LOCAL_UNTRACKED_INPUT" for w in report.analysis_warnings)
+    assert matches_workspace(repo, report)
+    (repo / "local.cu").unlink()
+    assert not matches_workspace(repo, report)
+
+
 def test_cli_preserves_previous_scan_when_worktree_changes(tmp_path: Path) -> None:
     repository = tmp_path / "clone"
     output = tmp_path / "reports"

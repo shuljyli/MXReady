@@ -13,6 +13,8 @@ from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
+from mxready_runner.process import supervised_command
+
 
 @dataclass(frozen=True)
 class ToolResult:
@@ -25,18 +27,7 @@ async def _stop(process: asyncio.subprocess.Process) -> None:
         with suppress(ProcessLookupError):
             os.killpg(process.pid, signal.SIGKILL)
     else:
-        # Fixed OS command with a numeric PID; project input is never executed as a shell.
-        with suppress(OSError, TimeoutError):
-            killer = await asyncio.create_subprocess_exec(
-                "taskkill",
-                "/PID",
-                str(process.pid),
-                "/T",
-                "/F",
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.DEVNULL,
-            )
-            await asyncio.wait_for(killer.wait(), timeout=5)
+        # Closing the supervisor terminates the entire kill-on-close job.
         if process.returncode is None:
             with suppress(ProcessLookupError):
                 process.kill()
@@ -80,7 +71,7 @@ async def run_tool(
     environment = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1", NO_COLOR="1")
     launch = asyncio.create_task(
         asyncio.create_subprocess_exec(
-            *arguments,
+            *supervised_command(arguments),
             cwd=cwd,
             env=environment,
             stdin=asyncio.subprocess.DEVNULL,

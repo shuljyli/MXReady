@@ -99,13 +99,17 @@ def _fake_scan_one(
         requested_ref: str | None,
         pin_output_to_commit: bool = False,
         analyzer_factory=None,
+        on_export=None,
     ):
         name = repository_url.rsplit("/", 1)[-1]
         if name in failures:
             raise MxReadyError(
                 "REPOSITORY_NOT_FOUND", "未找到仓库或指定分支、标签、提交，请检查输入。"
             )
-        return reports_by_name.get(name) or _stub_report(repository_name=name)
+        report = reports_by_name.get(name) or _stub_report(repository_name=name)
+        if on_export is not None:
+            on_export(f"{label}-{report.repository.commit[:12]}")
+        return report
 
     return scan_one
 
@@ -373,3 +377,28 @@ def test_batch_cli_handles_legacy_output_encoding(tmp_path, monkeypatch):
     assert b"[1/1]" in buffer.getvalue()
     assert (output / "batch-summary.csv").is_file()
     assert (output / "batch-summary.md").is_file()
+
+
+def test_batch_same_commit_refs_and_repeated_runs_preserve_csv_links(tmp_path, monkeypatch):
+    class Git:
+        def clone(self, identity, requested_ref, destination):
+            destination.mkdir()
+            (destination / "a.py").write_text("x = 1\n")
+            return "a" * 40
+
+    monkeypatch.setattr("mxready.cli.generate_public_report.GitClient", Git)
+    url = "https://github.com/example/project"
+    output = tmp_path / "reports"
+    listing = tmp_path / "repos.txt"
+    listing.write_text(f"{url} main\n{url} stable\n")
+    args = [str(listing), "--output", str(output), "--work-dir", str(tmp_path)]
+    assert main(args) == 0
+    saved = {f: f.read_bytes() for f in output.iterdir()}
+    assert main(args) == 0
+    assert all(f.read_bytes() == content for f, content in saved.items())
+    links = []
+    for summary in output.glob("*.csv"):
+        with summary.open(encoding="utf-8-sig", newline="") as stream:
+            links.extend(output / row["report"] for row in csv.DictReader(stream))
+    assert len(set(links)) == len(links) == 4
+    assert all(f.is_file() and f.with_suffix(".json").is_file() for f in links)

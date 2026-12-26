@@ -1,7 +1,7 @@
 # MXReady
 
 [![CI](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml/badge.svg)](https://github.com/shuljyli/MXReady/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.0.3-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.4-blue)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 
@@ -11,6 +11,9 @@ MXReady 用于评估 PyTorch CUDA 扩展迁移到沐曦 MXMACA 时的风险。
 例如，代码把线程束宽度写死为 32 时，报告会标出文件和行号，并给出修改建议。
 
 扫描只读源码，不运行项目代码。实际兼容性仍需[真机验证](docs/runner.md)。
+
+1.0.4 使用规则集 v6。严格 CI 对比需重新生成基线。没有可分析文件时，
+扫描命令保留诊断报告并退出 1。公开和批量重扫保留既有报告，详见[命令行手册](docs/cli.md)。
 
 ## 快速开始
 
@@ -29,10 +32,10 @@ mxready-serve
 
 在 [Releases](https://github.com/shuljyli/MXReady/releases) 选择对应平台的附件，按[安装指南](docs/installation.md)操作。
 
-- Windows · `mxready-1.0.3-windows.zip`
-- Linux · `mxready-1.0.3-linux.zip`
-- macOS · `mxready-1.0.3-macos.zip`
-- Python wheel · `mxready-1.0.3-py3-none-any.whl`
+- Windows · `mxready-1.0.4-windows.zip`
+- Linux · `mxready-1.0.4-linux.zip`
+- macOS · `mxready-1.0.4-macos.zip`
+- Python wheel · `mxready-1.0.4-py3-none-any.whl`
 
 </details>
 

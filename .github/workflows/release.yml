@@ -80,11 +80,26 @@ jobs:
   artifacts:
     needs: install
     runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.registry.outputs.published }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - uses: actions/download-artifact@v4
         with:
           name: release-candidate
           path: dist
+      - name: Verify any existing PyPI distributions before publishing either channel
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: registry
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          status="$(curl --silent --show-error --max-time 30 --output "$RUNNER_TEMP/pypi.json" \
+            --write-out '%{http_code}' "https://pypi.org/pypi/mxready/${version}/json")"
+          python scripts/check_pypi_candidate.py dist "$status" "$RUNNER_TEMP/pypi.json" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: mxready-installers
@@ -133,14 +148,10 @@ jobs:
 
   # PyPI 只接受 wheel 与 sdist，ZIP、SHA256SUMS.txt 与 build-provenance.json 仍只挂 GitHub Release。
   # 上传的是 install 作业在 Windows/Linux/macOS 上真实装过的同一份产物，不重新构建一次。
-  # 注册表上的版本一旦上线就不能覆盖，所以这里不接受 --clobber 语义：同一 tag 重跑会被 PyPI 拒绝，
-  # 必须先递增 pyproject 版本号。
-  # 唯一例外是版本已经通过别的途径上过线（例如受信发布者还没配好时先用 twine 手工传过），
-  # 这时补打 tag 只为生成 GitHub Release。先查 PyPI 再决定是否上传，避免这一作业必然红叉；
-  # 查询本身失败时保持"继续上传"，让 PyPI 的拒绝暴露出来，绝不静默跳过一次真正的发布。
+  # 只有 artifacts 确认版本不存在时才上传。查询失败或摘要不一致会中止两个发布作业。
   pypi:
     needs: artifacts
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && needs.artifacts.outputs.published == 'false'
     runs-on: ubuntu-latest
     # 必须与 PyPI 受信发布者配置里的 Environment 字段一致，否则 OIDC 令牌换不到上传权限。
     environment: pypi
@@ -158,22 +169,6 @@ jobs:
           mkdir -p dist-pypi
           cp dist/mxready-*.whl dist/mxready-*.tar.gz dist-pypi/
           ls -l dist-pypi
-      - name: Check whether this version is already published on PyPI
-        id: registry
-        run: |
-          set -euo pipefail
-          wheel="$(ls dist-pypi/*.whl | head -n 1)"
-          version="$(basename "${wheel}" | cut -d'-' -f2)"
-          status="$(curl --silent --show-error --output /dev/null \
-            --write-out '%{http_code}' "https://pypi.org/pypi/mxready/${version}/json")"
-          if [ "${status}" = "200" ]; then
-            echo "mxready ${version} 已在 PyPI 上，跳过本次上传（GitHub Release 仍会照常发布）。"
-            echo "published=true" >> "${GITHUB_OUTPUT}"
-          else
-            echo "PyPI 返回 HTTP ${status}，视为未发布，继续上传 mxready ${version}。"
-            echo "published=false" >> "${GITHUB_OUTPUT}"
-          fi
       - uses: pypa/gh-action-pypi-publish@release/v1
-        if: steps.registry.outputs.published != 'true'
         with:
           packages-dir: dist-pypi

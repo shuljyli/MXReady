@@ -2,13 +2,20 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
-import { blockedReportFixture } from "../test/fixtures";
+import { blockedReportFixture, staticPassedFixture } from "../test/fixtures";
 import { getReport } from "../api/client";
 import { ReportView } from "./ReportView";
 
 vi.mock("../api/client", async (importOriginal) => ({
   ...await importOriginal<typeof import("../api/client")>(), getReport: vi.fn(),
 }));
+
+it("does not present a historical empty scan as passed", () => {
+  render(<ReportView report={{ ...staticPassedFixture, coverage: {
+    analyzed_files: 0, analyzed_bytes: 0, excluded_directories: 0, skipped_by_reason: {}, files_by_type: {},
+  } }} onReset={vi.fn()} />);
+  expect(screen.getByRole("region", { name: "静态检查" })).toHaveTextContent("无可分析文件");
+});
 
 it("combines file and text filters without confusing occurrences with findings", async () => {
   render(<ReportView report={blockedReportFixture} onReset={vi.fn()} />);

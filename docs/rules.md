@@ -118,6 +118,7 @@ rule_files:
 - `invokes_nvcc_directly`
 - `invokes_nvidia_smi`
 - `references_cuda_home`
+- `sets_cmake_nvcc`
 - `uses_cmake_cuda_language`
 - `uses_cmake_cuda_package`
 - `uses_cmake_torch_package`
@@ -127,7 +128,7 @@ rule_files:
 - `uses_torch_cpp_extension_load`
 - `uses_torch_cuda_extension`
 
-其中被内置规则直接消费的是 `imports_apex`、`imports_tensorrt`、`uses_cmake_cuda_language`、
+其中被内置规则直接消费的是 `imports_apex`、`imports_tensorrt`、`sets_cmake_nvcc`、`uses_cmake_cuda_language`、
 `uses_cu_bridge_toolchain`、`uses_torch_cpp_extension_load`、`uses_torch_cuda_extension`。
 其余事实属于**扩展点**：`MXREADY_EXTRA_RULES_DIR` 指向的自定义规则可以直接引用它们，
 不要求内置规则消费——但新增事实仍必须先在 `facts.py` 中实现保守的静态提取并补独立测试。
@@ -136,7 +137,12 @@ rule_files:
 `*.py` / `*.cmake` / `CMakeLists.txt` / `Dockerfile`），标记来自 cu-bridge 用户手册列出的
 入口与环境变量：`make_maca`、`cmake_maca`、`cucc`、`CUCC_PATH`、`CUCC_CMAKE_ENTRY`、
 `cu-bridge` 路径。`MACA_CLANG_PATH` **不算**证据——它由 MACA SDK 设置，原生 MACA 项目
-同样会出现。
+同样会出现。v6 起只认可命令入口或明确的工具链配置。echo、printf、CMake message
+中提到包装器不会触发降级。降级仅作用于证据所在目录的声明式构建文件。
+
+`sets_cmake_nvcc` 识别 CMake 中直接设置 `CMAKE_CUDA_COMPILER` 为 nvcc 或其路径的
+语句，不展开动态变量。内联汇编规则要求字符串内出现 PTX 指令修饰符、专用寄存器
+或特定指令，普通主机端 `asm("pause")` 不再触发阻塞。宏拼接的指令仍需人工复核。
 
 ## 工具链画像与严重级别降级
 
