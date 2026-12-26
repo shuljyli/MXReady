@@ -42,6 +42,8 @@ npm run build
 和 [Skill 调用示例](skills/mxready-migration/references/mcp.md)。
 
 默认开发环境不含 MCP SDK。从仓库根目录运行以下命令，避免可选依赖缺失导致测试被跳过。
+安装 MCP 后，mypy 仍使用 Python 3.11 目标。它仅跳过间接依赖 `rpds` 使用新语法的
+外部类型声明，项目源码和 MCP 适配器仍参与检查。
 
 ```bash
 python -m pip install -e ".[dev,mcp]"
