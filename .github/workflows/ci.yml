@@ -53,7 +53,11 @@ jobs:
           if-no-files-found: error
 
   browser:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -67,14 +71,22 @@ jobs:
       - run: python -m pip install -c packaging/runtime-constraints.txt -e .
       - run: npm ci
         working-directory: frontend
-      - run: npx playwright install --with-deps chromium
+      - if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
         working-directory: frontend
-      - run: npm run build && npm run test:e2e
+      - if: runner.os != 'Linux'
+        run: npx playwright install chromium
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npm run test:e2e
+        env:
+          MXREADY_E2E_PYTHON: python
         working-directory: frontend
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: browser-failures
+          name: browser-failures-${{ matrix.os }}
           path: |
             frontend/playwright-report/
             frontend/test-results/
@@ -107,7 +119,11 @@ jobs:
         run: .\scripts\make.ps1 clean
 
   runner-python310:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -175,8 +191,13 @@ jobs:
             bash -n "$script"
           done
 
-  frontend:
-    runs-on: ubuntu-latest
+  frontend-platform:
+    name: frontend (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: frontend
@@ -191,3 +212,14 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # Keep the required branch protection check stable across matrix changes.
+  frontend:
+    needs: frontend-platform
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all frontend platforms to pass
+        env:
+          RESULT: ${{ needs.frontend-platform.result }}
+        run: test "$RESULT" = success

@@ -33,6 +33,14 @@ npm test
 npm run build
 ```
 
+## CI 平台覆盖
+
+推送分支或提交 PR 后，在 [CI](.github/workflows/ci.yml) 中按任务名和系统查看结果。
+Ubuntu、Windows 和 macOS 都会运行 Python 3.11–3.13 测试、MCP 测试、Python 3.10
+独立 runner 测试、前端检查与构建，以及 Chromium 桌面和移动视口测试。
+浏览器测试失败时，下载对应的 `browser-failures-<系统标签>` 查看报告和跟踪文件。
+Docker、依赖审计、交接脚本检查和独立 MCP 安装验证在 Ubuntu 上运行。
+
 ## 贡献 MCP 或迁移 Skill
 
 修改 [MCP 服务](mcp/README.md) 时，在 `mcp/src/mxready_mcp/` 开发 stdio 工具。
