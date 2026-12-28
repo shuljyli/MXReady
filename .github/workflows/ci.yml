@@ -191,7 +191,8 @@ jobs:
             bash -n "$script"
           done
 
-  frontend:
+  frontend-platform:
+    name: frontend (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -211,3 +212,14 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # Keep the required branch protection check stable across matrix changes.
+  frontend:
+    needs: frontend-platform
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all frontend platforms to pass
+        env:
+          RESULT: ${{ needs.frontend-platform.result }}
+        run: test "$RESULT" = success
