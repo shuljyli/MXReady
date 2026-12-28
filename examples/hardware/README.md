@@ -28,6 +28,17 @@
 6. 填写 `acceptance-template.json`，把构建、功能、性能和 runner 结果分别关联，计算日志
    SHA-256 并人工检查脱敏。缺项保持 not-run，失败保留原日志；不要覆盖失败记录。
 
+需要核对 wheel 来源时，复制[构建证据模板](build-evidence.example.json)，填写实际提交、命令 ID、
+补丁和 wheel 摘要。以实际导入模块和 wheel 内的完整相对路径为准，含 ABI 后缀的文件名须原样填写。
+将下列参数追加到已审阅的探针命令，最后三项与清单中的 `module`、`distribution`、`wheel_member` 一致。
+
+```json
+["--wheel-origin", "/path/to/bundle/mxready_runner/evidence.py", "extension_cpp._C", "extension-cpp", "extension_cpp/_C.so"]
+```
+
+探针在数值断言与计时完成后输出一次观测。按 [runner 指南](../../docs/runner.md#构建产物来源可选)
+保留 wheel 的安装摘要，并为 `run` 显式传入 `--build-evidence`、`--patch` 和 `--wheel`。
+
 参考：[PyTorch 扩展构建](https://docs.pytorch.org/docs/stable/cpp_extension.html)、
 [数值比较](https://docs.pytorch.org/docs/stable/testing.html)、
 [异步计时](https://docs.pytorch.org/docs/stable/notes/cuda.html)、

@@ -263,12 +263,16 @@ mxready-scan tests/fixtures/repositories/cuda_extension --repo-url https://githu
 任一种同名输出已存在时，四个文件统一改用 `<仓库>-<commit12>-<scan_id无连字符>`，保留旧文件。
 终端会打印本次实际文件名。退出码为：`0` 表示通过或仅有警告，`2` 表示存在阻塞项，`1` 表示操作失败。
 
-本地报告新增可选的 `source` 元数据：`git-commit` 表示核对过 HEAD 且工作区干净，
-`working-tree` 表示包含未提交或未跟踪的内容，`declared-directory` 表示未核对 Git 的显式声明目录。
-`actual_commit` 与 `dirty` 记录探测状态，`input_digest` 为排序后的已索引路径及文件摘要集合的 SHA-256。
+本地报告记录 `source` 元数据。`git-commit` 表示 HEAD 已核对、Git 状态干净，且每个纳入分析的文件都被 Git 跟踪并纳入工作区状态检查。
+`working-tree` 表示工作区有变动、分析纳入了未跟踪或 Git 跳过状态检查的文件，或稀疏检出缺少扫描范围内的已跟踪文件。
+例如 `.gitignore` 忽略的源码仍可能参与本地扫描。`declared-directory` 表示 Git 来源由调用者声明。
+`actual_commit` 记录 HEAD，`dirty` 记录 Git 状态。仅因稀疏检出缺少文件时，
+`dirty` 仍为 `false`。`input_digest` 为排序后的已索引路径及文件摘要集合的 SHA-256。
 它只描述参与分析的文件，不是完整仓库、构建产物或可信执行证明。旧报告无此字段时继续读取。
-显式 `--commit` 与可探测的 HEAD 不同，或扫描前后 HEAD/工作区状态变化时，退出 1 且不写报告。
-工作区扫描仍然可用，报告会显式提示其提交号不包含未提交改动。
+显式 `--commit` 与可探测的 HEAD 不同，或扫描前后 HEAD、工作区状态或已核对的 Git 索引变化时，退出 1 且不写报告。
+工作区扫描仍然可用，报告会提示扫描内容或范围可能与关联提交不同。
+启用 `--require-clean-source` 时，当前报告和所用基线都必须具有干净提交来源，详见[基线 CI 策略](report-workflow.md#基线-ci-策略)。
+请同时检查 `coverage`，干净提交来源允许存在因大小、编码等限制而跳过的文件。
 若参与分析的文件不在 Git 索引中（包括被忽略的生成源码），报告会标记为
 `working-tree` 并通过 `LOCAL_UNTRACKED_INPUT` 记录文件数。
 `dirty` 保留 Git 的状态判断，因此此时也可能为 false。

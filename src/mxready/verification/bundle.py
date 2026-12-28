@@ -15,6 +15,7 @@ _RUNNER_FILES = (
     "__main__.py",
     "cli.py",
     "execute.py",
+    "evidence.py",
     "inspect.py",
     "contracts.py",
     "process.py",
@@ -33,6 +34,10 @@ This archive runs only on a host controlled by you.
 - Keep the manifest and result outside the checkout. Tracked and untracked changes
   are rejected before and after project commands; ignored build outputs are permitted.
 - `inspect` only checks the environment and does not verify project source.
+- Optional `run --build-evidence` compares a reviewed command's installed module
+  with an explicitly supplied local patch and wheel. See the MXReady runner guide.
+- A digest match describes the recorded files and installation metadata, without
+  authenticating the build or the result.
 - The runner never uses `sudo`, installs packages, or changes GPU drivers.
 - Commands use argument arrays with `shell=False` and bounded timeouts.
 - Output is redacted and truncated, but review `result.json` before sharing it.

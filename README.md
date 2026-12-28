@@ -48,6 +48,8 @@ mxready-serve
 
 [完整文档](docs/index.md) · [命令行](docs/cli.md) · [参与贡献](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
+开发版使用规则集 v9，严格 CI 对比需重建基线。[算子迁移建议](docs/rules.md) 会列出候选算子、适用条件和验证步骤。使用 `--require-clean-source` 可要求扫描及基线来自干净的 Git 提交。
+
 ## 主要贡献人
 
 **shuli-黍黎**（扫描引擎与规则） · **Endrasn**（终端与发布） · **Zhimeng**（Web 界面）

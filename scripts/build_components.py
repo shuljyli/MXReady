@@ -11,6 +11,7 @@ CORE = (
     "config.py",
     "errors.py",
     "models.py",
+    "reference_urls.py",
     "i18n.py",
     "sanitize.py",
     "mcp/*.py",
@@ -68,6 +69,7 @@ def build_components(output: Path) -> None:
                 "src/mxready_runner/__init__.py",
                 "src/mxready_runner/contracts.py",
                 "src/mxready_runner/schema.py",
+                "src/mxready_runner/evidence.py",
             ),
         )
     )

@@ -32,9 +32,16 @@ export function agentHandoff(report: ScanReport) {
 }
 
 export function referenceUrl(value: string) {
+  if (!value.startsWith("https://") || /[\s\\\x00-\x1f\x7f-\x9f]/.test(value)) {
+    return undefined;
+  }
+  const [authority] = value.slice("https://".length).split(/[/?#]/, 1);
+  if (!authority || authority.includes("@")
+    || (authority.startsWith("[") ? !authority.endsWith("]") : authority.includes(":"))) {
+    return undefined;
+  }
   try {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password ? url.href : undefined;
+    return new URL(value).href;
   } catch {
     return undefined;
   }

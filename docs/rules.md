@@ -6,7 +6,7 @@
 
 ```yaml
 schema_version: "1.0"
-ruleset_version: "2"
+ruleset_version: "9"
 rule_files:
   - core.yml
 ```
@@ -49,12 +49,28 @@ rule_files:
 | `message` | 解释检测到的代码事实，不下无证据的确定性结论 |
 | `recommendation` | 明确要求复核、迁移或真机验证的下一步 |
 | `references` | 至少一个公开 HTTPS 一手资料链接 |
+| `compatible_alternatives` | 可选的迁移候选数组，缺省为空。每项包含非空的 `operator`、`summary`、`applies_when`、`caveat`，可附公开 HTTPS 一手资料 `reference` |
+
+推荐内容随扫描发现写入报告。填写目标构建、输入和调用条件，说明如何对拍功能、数值及测量性能。
+替换算子时核对调用语义，涉及后端可用性时明确需要验证的 PyTorch 或 SDK 版本。
 
 严重级别建议：
 
 - `blocker`：若不处理，常常无法进入目标工具链构建阶段；
 - `warning`：存在平台假设或依赖风险，需要人工复核；
 - `info`：识别项目形态或迁移入口，不代表错误。
+
+## 候选替代算子的验证边界
+
+`compatible_alternatives` 是静态迁移提示，不证明调用路径、后端可用性、数值一致性或性能。
+例如检测到 `flash-attn` 依赖时，标准等长注意力可以评估 PyTorch SDPA，但需先对齐 Q/K/V
+布局和掩码语义；`cu_seqlens` 变长打包、滑动窗口和 ALiBi 不能直接替换。推理还应显式将
+`dropout_p` 设为 `0.0`。
+
+先用固定的小输入和参考实现核对掩码、输出形状与数值，再用相同输入在原设备与目标设备运行。
+记录 PyTorch/MXMACA 版本、形状、数据类型和容差；训练路径还要分别验证梯度。
+参考：[PyTorch SDPA](https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html)
+和 [FlashAttention 调用说明](https://github.com/Dao-AILab/flash-attention#how-to-use-flashattention)。
 
 ## 三种模式
 
@@ -113,6 +129,8 @@ rule_files:
 
 当前布尔事实包括：
 
+- `calls_flash_attention_standard`
+- `calls_flash_attention_review`
 - `imports_apex`
 - `imports_tensorrt`
 - `invokes_nvcc_directly`
@@ -128,10 +146,18 @@ rule_files:
 - `uses_torch_cpp_extension_load`
 - `uses_torch_cuda_extension`
 
-其中被内置规则直接消费的是 `imports_apex`、`imports_tensorrt`、`sets_cmake_nvcc`、`uses_cmake_cuda_language`、
+其中被内置规则直接消费的是 `calls_flash_attention_standard`、`calls_flash_attention_review`、
+`imports_apex`、`imports_tensorrt`、`sets_cmake_nvcc`、`uses_cmake_cuda_language`、
 `uses_cu_bridge_toolchain`、`uses_torch_cpp_extension_load`、`uses_torch_cuda_extension`。
 其余事实属于**扩展点**：`MXREADY_EXTRA_RULES_DIR` 指向的自定义规则可以直接引用它们，
 不要求内置规则消费——但新增事实仍必须先在 `facts.py` 中实现保守的静态提取并补独立测试。
+
+FlashAttention 调用按 Python 作用域查找显式绝对导入，函数内导入和外层可见导入均可定位。
+能确认绑定和参数形式的常规调用给出 SDPA 候选。条件导入、条件回退、专用接口或未解析参数
+给出人工复核提示。外层导入写在函数定义之后时，按可能的运行时绑定给出复核提示。
+对同一模块成员的显式改写会影响经不同模块别名访问的调用。能确认执行顺序时保留改写前的调用和直接导入，
+条件改写或不同执行作用域之间无法确认的顺序进入人工复核。
+被同作用域的确定性赋值遮蔽或来源无法定位的名称会跳过调用点识别。
 
 `uses_cu_bridge_toolchain` 的证据面限定在构建与部署文件（`Makefile` / `*.mk` / `*.sh` /
 `*.py` / `*.cmake` / `CMakeLists.txt` / `Dockerfile`），标记来自 cu-bridge 用户手册列出的

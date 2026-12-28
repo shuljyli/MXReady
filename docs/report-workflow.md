@@ -74,6 +74,14 @@ SARIF 是静态迁移风险信息，不是漏洞认证或硬件验证。此模�
 补丁，不能直接套用到不匹配的命中；内核和原语迁移需按目标工具链逐项分析。
 示例命令仅供用户审阅后在受控环境执行，Web 不执行这些命令。
 
+部分规则同时给出结构化迁移候选。采用候选前，先核对适用条件、实际执行后端和输入限制，
+并按注意事项做数值、功能和性能验证。历史报告展示扫描时记录的候选。
+Web 报告和规则库可按候选算子名称搜索。
+
+FlashAttention 的依赖声明与调用提示分别记录。扫描器用 Python AST 定位通过明确的顶层绝对导入
+引用的调用，以及可解析的模块别名或函数别名。常规调用展示 SDPA 候选。变长、打包、缓存或
+含未解析选项的调用展示需复核的语义。条件导入、动态绑定或名称遮蔽可能使调用无法定位。
+
 ## 批量工作区
 
 导航中的“批量扫描”支持每行 URL 加可选 ref，每批 1–10 项，逐项调用现有受限扫描队列。
@@ -90,7 +98,7 @@ SARIF 是静态迁移风险信息，不是漏洞认证或硬件验证。此模�
 ```sh
 mxready-scan /path/to/source --repo-url https://github.com/owner/project \
   --commit <实际完整提交> --output /path/to/reports \
-  --baseline /path/to/trusted-baseline.json --fail-on new-blockers
+  --baseline /path/to/trusted-baseline.json --fail-on new-blockers --require-clean-source
 ```
 
 默认仍是 all-blockers。new-blockers 比较同仓库的规则/文件组，仅新增 blocker、
@@ -100,12 +108,22 @@ mxready-scan /path/to/source --repo-url https://github.com/owner/project \
 缺基线、超过 20 MiB、非法 JSON、不同仓库、缺少规则摘要或分析配置/规则/工具条件不同
 均退出 1，不能静默忽略。使用方应固定扫描器版本，不能以人工标注覆盖基线政策。
 
+`--require-clean-source` 可独立使用，也可配合基线策略。启用时，当前报告与所用基线都必须记录
+已核对的干净提交和文件集合摘要。工作区快照、声明目录和缺少来源的旧报告会被拒绝。
+稀疏检出缺少扫描范围内的已跟踪文件时，严格模式会列出缺失路径并退出 1，普通扫描会将报告标为工作区快照。
+来源检查允许因大小或编码等限制跳过文件。CI 模板上传报告后另行检查 `coverage.analyzed_files`，
+实际分析 0 个文件时判定失败，下载报告可查看跳过原因。
+
+规则集升级会改变摘要，包括从 v6 或预览版 v8 升级到 v9。请用新版扫描器和 CI 相同的扩展规则、
+分析配置，重新扫描已经审核的基线提交，审核并保存新 JSON 后再切换基线。直接复用旧规则集报告会退出 1。
+
 本地 `mxready-scan` 在分析前有界读取并校验基线参数，比较条件通过校验后才写当前报告。
 基线与输出目录中的默认 JSON 同名时仍保留原文件；任一导出文件已存在，新的 JSON、Markdown、
 SVG、SARIF 统一追加本次扫描 ID（不含连字符）。每次执行具有独立 ID，终端打印实际文件名。
 基线缺失、内容无效、参数不配套或分析条件不一致时退出 1，不生成当前报告。
 
-CI 模板可设置 `MXREADY_BASELINE_RUN` 为同仓库已审核历史运行的 ID，从其
+CI 模板默认启用 `--require-clean-source`，`MXREADY_REF` 需指向支持该选项的扫描器提交。
+可设置 `MXREADY_BASELINE_RUN` 为同仓库已审核历史运行的 ID，从其
 `mxready-reports` artifact 下载唯一 JSON。未设置时仍检查全部 blocker；下载失败、
 artifact 过期或存在多份 JSON 会失败。不要接受 PR 作者提供或修改的基线来批准该 PR。
 

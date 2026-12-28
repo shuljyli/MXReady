@@ -12,6 +12,7 @@ from subprocess import TimeoutExpired
 from typing import Literal
 
 from mxready_runner import __version__
+from mxready_runner.evidence import collect_build_evidence, extract_wheel_probe
 from mxready_runner.inspect import (
     CommandRunner,
     collect_environment,
@@ -28,8 +29,15 @@ def run_manifest(
     approve: Callable[[list[str]], bool],
     repository_dir: Path | None = None,
     command_runner: CommandRunner = run_command,
+    build_evidence_path: Path | None = None,
+    patch_path: Path | None = None,
+    wheel_path: Path | None = None,
 ) -> RunResult:
     manifest = load_manifest(manifest_path)
+    if build_evidence_path is None and (patch_path is not None or wheel_path is not None):
+        raise ManifestError("--patch and --wheel require --build-evidence")
+    if build_evidence_path is not None and not manifest.project_commands:
+        raise ManifestError("Build evidence requires a reviewed project command")
     started_at = _utc_now()
     checks = collect_environment(command_runner, manifest.checks)
     fingerprint = environment_fingerprint(checks)
@@ -53,6 +61,17 @@ def run_manifest(
     repository_state = (
         verify_repository(root, manifest.repository_commit) if manifest.project_commands else None
     )
+    evidence = None
+    if build_evidence_path is not None:
+        try:
+            evidence = collect_build_evidence(build_evidence_path, patch_path, wheel_path)
+        except ValueError as error:
+            raise ManifestError(str(error)) from error
+        if evidence["upstream_commit"] != manifest.repository_commit:
+            raise ManifestError("Build evidence upstream commit must match the verified checkout")
+        if evidence["command_id"] not in {command.id for command in manifest.project_commands}:
+            raise ManifestError("Build evidence must name a manifest project command")
+
     results: list[CommandResult] = []
     for command in manifest.project_commands:
         command_started = time.monotonic()
@@ -65,24 +84,32 @@ def run_manifest(
             command_status: Literal["passed", "failed"] = (
                 "passed" if process.returncode == 0 else "failed"
             )
+            stdout = process.stdout
+            if evidence is not None and command.id == evidence["command_id"]:
+                stdout, evidence["probe"] = extract_wheel_probe(
+                    stdout, evidence, passed=command_status == "passed"
+                )
             result = CommandResult(
                 id=command.id,
                 command=_sanitize_command(command.command),
                 timeout_seconds=command.timeout_seconds,
                 status=command_status,
                 return_code=process.returncode,
-                stdout=sanitize_output(process.stdout),
+                stdout=sanitize_output(stdout),
                 stderr=sanitize_output(process.stderr),
                 duration_ms=_duration_ms(command_started),
             )
         except TimeoutExpired as error:
+            stdout = _timeout_stream(error.stdout)
+            if evidence is not None and command.id == evidence["command_id"]:
+                stdout, _ = extract_wheel_probe(stdout, evidence, passed=False)
             result = CommandResult(
                 id=command.id,
                 command=_sanitize_command(command.command),
                 timeout_seconds=command.timeout_seconds,
                 status="timeout",
                 return_code=None,
-                stdout=sanitize_output(_timeout_stream(error.stdout)),
+                stdout=sanitize_output(stdout),
                 stderr=sanitize_output(_timeout_stream(error.stderr)),
                 duration_ms=_duration_ms(command_started),
             )
@@ -118,6 +145,7 @@ def run_manifest(
         finished_at=_utc_now(),
         overall_status=overall_status,
         repository_state=repository_state,
+        build_evidence=evidence,
     )
 
 

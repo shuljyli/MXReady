@@ -23,6 +23,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 arguments.manifest,
                 approve=_interactive_approval,
                 repository_dir=arguments.repo_dir,
+                build_evidence_path=arguments.build_evidence,
+                patch_path=arguments.patch,
+                wheel_path=arguments.wheel,
             )
         _write_result(arguments.output, result)
     except (ManifestError, OSError) as error:
@@ -48,6 +51,9 @@ def _build_parser() -> argparse.ArgumentParser:
             subparser.add_argument(
                 "--repo-dir", type=Path, help="Clean repository root; defaults to current directory"
             )
+            subparser.add_argument("--build-evidence", type=Path, help="Local build evidence JSON")
+            subparser.add_argument("--patch", type=Path, help="Local patch file to compare")
+            subparser.add_argument("--wheel", type=Path, help="Local wheel file to compare")
     return parser
 
 

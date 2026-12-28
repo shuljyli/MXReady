@@ -49,6 +49,8 @@ You can [download either component separately](docs/installation.md#单独使用
 
 [Documentation](docs/index.md) · [CLI](docs/cli.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
+The development branch uses ruleset v9. Regenerate strict CI baselines. [Operator recommendations](docs/rules.md) list candidates, conditions and verification steps. Use `--require-clean-source` to require clean Git commits for the scan and baseline.
+
 ## Main contributors
 
 **shuli-黍黎** (scanner and rules) · **Endrasn** (terminal and releases) · **Zhimeng** (web interface)

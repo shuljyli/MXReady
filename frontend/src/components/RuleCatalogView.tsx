@@ -31,7 +31,8 @@ export function RuleCatalogView({ catalog, loading, error, onRetry, selectedRule
   const query = search.trim().toLocaleLowerCase();
   const visible = catalog?.rules.filter((rule) => (!category || rule.category === category)
     && (!severity || rule.severity === severity)
-    && `${rule.id} ${rule.title}`.toLocaleLowerCase().includes(query)) ?? [];
+    && [rule.id, rule.title, ...(rule.compatible_alternatives?.map(({ operator }) => operator) ?? [])]
+      .join(" ").toLocaleLowerCase().includes(query)) ?? [];
   const selectedDefinition = catalog?.rules.find((rule) => rule.id === selectedRule);
 
   return <div className="feature-page">
@@ -44,7 +45,7 @@ export function RuleCatalogView({ catalog, loading, error, onRetry, selectedRule
         <p className="muted">这里展示规则默认级别。历史报告的级别可能受路径上下文和工具链画像影响，应以报告证据与版本为准。</p>
         {selectedRule && !selectedDefinition ? <p role="status">当前规则库未包含 {selectedRule}，请以历史报告中的说明为准。</p> : null}
         <div className="filter-grid">
-          <label className="field">搜索规则<input value={search} type="search" placeholder="规则 ID 或标题" onChange={(event) => setSearch(event.target.value)} /></label>
+          <label className="field">搜索规则<input value={search} type="search" placeholder="规则 ID、标题或候选算子" onChange={(event) => setSearch(event.target.value)} /></label>
           <label className="field">规则分类<select value={category} onChange={(event) => setCategory(event.target.value)}>
             <option value="">全部分类</option>{categories.map((value) => <option key={value}>{value}</option>)}
           </select></label>
@@ -65,6 +66,35 @@ export function RuleCatalogView({ catalog, loading, error, onRetry, selectedRule
           {rule.id === selectedRule && historicalVersion !== undefined && historicalVersion !== rule.version
             ? <p className="notice">历史报告使用 v{historicalVersion}，当前规则为 v{rule.version}。以下为当前规则定义，不会覆盖历史发现。</p> : null}
           <p>{rule.message}</p><p><strong>建议：</strong>{rule.recommendation}</p>
+          {rule.compatible_alternatives?.length ? (
+            <div className="compatible-alternatives">
+              <span>推荐通用兼容算子</span>
+              <p className="muted">静态通用替代建议，须在目标环境完成数值与功能验证</p>
+              <ul>
+                {rule.compatible_alternatives.map((alt) => (
+                  <li key={alt.operator}>
+                    <code>{alt.operator}</code>
+                    <p>{alt.summary}</p>
+                    <p className="muted">适用条件：{alt.applies_when}</p>
+                    <p className="muted">注意事项：{alt.caveat}</p>
+                    {alt.reference ? (
+                      referenceUrl(alt.reference.url) ? (
+                        <a
+                          href={referenceUrl(alt.reference.url)}
+                          rel="noreferrer"
+                          target="_blank"
+                        >
+                          {alt.reference.title}
+                        </a>
+                      ) : (
+                        <span className="muted">{alt.reference.title}（无有效 HTTPS 链接）</span>
+                      )
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <dl className="detail-list">
             <div><dt>适用文件</dt><dd>{rule.file_globs.join(" · ")}</dd></div>
             <div><dt>依据状态</dt><dd>{rule.confidence === "documented" ? "有资料依据" : "需人工复核"}</dd></div>
