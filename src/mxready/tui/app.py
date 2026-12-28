@@ -2146,6 +2146,14 @@ class MXReadyApp(App[None]):
                     f"Recommendation: {finding.recommendation[:1000]}",
                 )
             )
+            if finding.compatible_alternatives:
+                operators = " / ".join(alt.operator for alt in finding.compatible_alternatives)
+                self._write(
+                    self._t(
+                        f"兼容算子建议: {operators[:600]}",
+                        f"Operator candidates: {operators[:600]}",
+                    )
+                )
         if page.page < page.page_count:
             self._write(
                 self._t(

@@ -30,6 +30,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = _build_parser().parse_args(argv)
     try:
         baseline = _load_baseline(arguments.baseline, fail_on=arguments.fail_on)
+        if arguments.require_clean_source and baseline is not None:
+            _require_clean_source(baseline, "Baseline")
         repository_root = _local_repository(arguments.local_path)
         commit = _commit_sha(arguments.commit or detect_commit(repository_root))
         identity = parse_repository_url(
@@ -44,8 +46,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             enable_prefilter=settings.prefilter_enabled,
         )
         report = analyze_local(
-            repository_root, analyzer=analyzer, repository_url=identity.clone_url, commit=commit
+            repository_root,
+            analyzer=analyzer,
+            repository_url=identity.clone_url,
+            commit=commit,
+            require_clean=arguments.require_clean_source,
         )
+        if arguments.require_clean_source:
+            _require_clean_source(report, "Current scan")
         blockers = [f for f in report.findings if f.severity.value == "blocker"]
         if baseline is not None:
             blockers = new_blockers(baseline, report)
@@ -87,6 +95,20 @@ def _load_baseline(value: str | None, *, fail_on: str) -> ScanReport | None:
     return baseline
 
 
+def _require_clean_source(report: ScanReport, label: str) -> None:
+    source = report.source
+    if (
+        source is None
+        or source.kind != "git-commit"
+        or source.dirty is not False
+        or source.actual_commit != report.repository.commit
+        or source.input_digest is None
+    ):
+        raise ValueError(
+            f"{label} must describe a checked clean Git commit (--require-clean-source)"
+        )
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mxready-scan",
@@ -106,6 +128,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--output", required=True, help="Directory for JSON, Markdown, SVG, and SARIF"
     )
     parser.add_argument("--baseline", type=Path, help="Trusted baseline report JSON")
+    parser.add_argument(
+        "--require-clean-source",
+        action="store_true",
+        help="Require a checked clean Git commit for the current scan and any baseline",
+    )
     parser.add_argument(
         "--fail-on", choices=("all-blockers", "new-blockers"), default="all-blockers"
     )

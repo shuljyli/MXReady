@@ -364,6 +364,15 @@ class ComparisonScreen(ModalScreen[None]):
                     f"Recommendation: {item.recommendation[:1000]}",
                 )
             )
+            if item.compatible_alternatives:
+                operators = " / ".join(alt.operator for alt in item.compatible_alternatives)
+                write(
+                    tr(
+                        self.language,
+                        f"兼容算子建议: {operators[:600]}",
+                        f"Operator candidates: {operators[:600]}",
+                    )
+                )
         write(tr(self.language, "\n来源和扫描范围", "\nSources and scan scope"))
         self._write_sources(write)
         self.query_one("#compare-page", Static).update(

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import re
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from mxready.errors import MxReadyError
 from mxready.models import ScanReport, ScanSource
 from mxready.repository.identity import parse_repository_url
-from mxready.scanning.indexer import FileIndex, build_file_index
+from mxready.scanning.indexer import FileIndex, build_file_index, is_candidate_path
 
 _SCP_LIKE_REMOTE = re.compile(
     r"^(?:[^@/:]+@)?(?P<host>[A-Za-z0-9._-]*\.[A-Za-z0-9-]+):(?P<path>[A-Za-z0-9._~/-]+)$"
@@ -69,15 +69,58 @@ def source_state(repository_root: Path, commit: str) -> ScanSource:
     )
 
 
-def indexed_source(root: Path, state: ScanSource, index: FileIndex) -> tuple[ScanSource, int]:
-    """Git status omits ignored files. Only consider paths actually indexed by MXReady."""
-    if state.kind == "declared-directory":
-        return state, 0
-    tracked = set(_run_git(root, "ls-files", "--cached", "-z", required=True).split("\0"))
-    count = sum(item.relative_path not in tracked for item in index.files)
-    if count:
-        return state.model_copy(update={"kind": "working-tree"}), count
-    return state, 0
+def tracked_index_entries(repository_root: Path) -> str:
+    return _run_git(
+        repository_root,
+        "ls-files",
+        "--cached",
+        "--stage",
+        "-v",
+        "-z",
+        required=True,
+    )
+
+
+def indexed_source(
+    repository_root: Path,
+    source: ScanSource,
+    index: FileIndex,
+    tracked_entries: str | None,
+    *,
+    require_clean: bool = False,
+) -> tuple[ScanSource, int]:
+    if tracked_entries is None:
+        return source, 0
+
+    # Clean status covers ordinary tracked edits. Use the index entries and
+    # their per-file flags to check which analyzed paths it actually covers.
+    indexed_paths = {file.relative_path for file in index.files}
+    tracked_paths = set()
+    verified_paths = set()
+    missing_paths = []
+    for entry in tracked_entries.split("\0"):
+        metadata, _, path = entry.partition("\t")
+        tracked_paths.add(path)
+        if metadata.startswith("H 100"):
+            verified_paths.add(path)
+        elif (
+            metadata.startswith(("S 100", "s 100", "h 100"))
+            and path not in indexed_paths
+            and is_candidate_path(PurePosixPath(path))
+        ):
+            worktree_path = repository_root / path
+            if worktree_path.is_symlink() or not worktree_path.is_file():
+                missing_paths.append(path)
+
+    if require_clean and missing_paths:
+        listed = ", ".join(repr(path) for path in missing_paths[:5])
+        raise ValueError(
+            f"Current scan is missing {len(missing_paths)} tracked source file(s): "
+            f"{listed}. Restore those files for --require-clean-source."
+        )
+    if indexed_paths - verified_paths or missing_paths:
+        source = source.model_copy(update={"kind": "working-tree"})
+    return source, len(indexed_paths - tracked_paths)
 
 
 def detect_commit(repository_root: Path) -> str:
@@ -139,7 +182,7 @@ def matches_workspace(root: Path, report: ScanReport) -> bool:
         if before.actual_commit != expected.actual_commit or before.dirty != expected.dirty:
             return False
         index = build_file_index(root)
-        actual, _ = indexed_source(root, before, index)
+        actual, _ = indexed_source(root, before, index, tracked_index_entries(root))
         return (
             actual == expected
             and index.input_digest == source.input_digest

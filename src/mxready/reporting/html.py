@@ -3,7 +3,8 @@ from __future__ import annotations
 import html
 from collections import defaultdict
 
-from mxready.models import Finding, FindingOccurrence, ScanReport, Severity
+from mxready.models import Finding, FindingOccurrence, ScanReport, Severity, SourceReference
+from mxready.reference_urls import https_reference_url
 
 _SEVERITY_HEADINGS = {
     Severity.BLOCKER: "阻塞项",
@@ -38,6 +39,9 @@ pre { background: #f0f4f8; border: 1px solid #d9e2ec; border-radius: 4px;
 .finding.warning { border-left: 4px solid #b7791f; }
 .finding.info { border-left: 4px solid #2b6cb0; }
 .meta { color: #52606d; font-size: .9rem; }
+.alternatives { background: #f8fafc; border: 1px solid #d9e2ec; border-radius: 4px;
+    padding: .5rem .8rem; margin: .6rem 0; }
+.alternatives ul { margin: .3rem 0 0; padding-left: 1.2rem; }
 .note { background: #f0f4f8; border-radius: 6px; padding: .6rem 1rem; }
 @media print {
     @page { size: A4; margin: 16mm; }
@@ -175,16 +179,30 @@ def _render_finding(finding: Finding) -> str:
         parts.append(f"<pre>{_e(occurrence.evidence)}</pre>")
     if not finding.occurrences and finding.count > 1:
         parts.append('<p class="meta">旧报告仅保留聚合证据，无法恢复所有命中位置。</p>')
+    if finding.compatible_alternatives:
+        parts.append(
+            '<div class="alternatives"><p>推荐通用兼容算子（静态建议，须在目标环境验证）：</p><ul>'
+        )
+        for alt in finding.compatible_alternatives:
+            ref_html = f"（参考：{_render_reference(alt.reference)}）" if alt.reference else ""
+            parts.append(
+                f"<li><code>{_e(alt.operator)}</code>：{_e(alt.summary)}"
+                f'<br><span class="meta">适用条件：{_e(alt.applies_when)}'
+                f" · 注意事项：{_e(alt.caveat)}</span>{ref_html}</li>"
+            )
+        parts.append("</ul></div>")
     if finding.references:
         parts.append("<p>参考：</p><ul>")
-        for reference in finding.references:
-            if reference.url.startswith(("http://", "https://")):
-                parts.append(f'<li><a href="{_e(reference.url)}">{_e(reference.title)}</a></li>')
-            else:
-                parts.append(f"<li>{_e(reference.title)}（{_e(reference.url)}）</li>")
+        parts.extend(f"<li>{_render_reference(reference)}</li>" for reference in finding.references)
         parts.append("</ul>")
     parts.append("</section>")
     return "".join(parts)
+
+
+def _render_reference(reference: SourceReference) -> str:
+    title = _e(reference.title)
+    url = https_reference_url(reference.url)
+    return f'<a href="{_e(url)}">{title}</a>' if url else title
 
 
 def _row(label: str, value: str) -> str:

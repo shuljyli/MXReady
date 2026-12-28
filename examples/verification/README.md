@@ -2,6 +2,9 @@
 
 本目录提供 `pytorch/extension-cpp` 的远程验证交接脚本与只读辅助工具。验证 ZIP 不随仓库提交，需按项目 README 的 `mxready-build-bundle` 命令在本地生成。脱敏后的真机结果已随仓库提交为 `metax-verification-redacted.json`；新的结果只有在授权的沐曦服务器上运行、人工脱敏并核对提交后，才应新增或覆盖。
 
+[FlashAttention → PyTorch SDPA 数值对照](flash-attention-sdpa/README.md)提供一个等长因果注意力算例，
+可离线生成参考值，也可在明确选定的设备上比较 SDPA 输出。
+
 ## 1. 核对环境
 
 请向服务器提供方确认：

@@ -36,6 +36,9 @@
 - runner 结果：`overall_status: passed`；5 项环境检查全部通过；`causal-conv1d-cuda-smoke` 用仓库自带的 `causal_conv1d_ref` / `causal_conv1d_update_ref` 对比前向与更新内核，耗时 11.8 s，通过。
 - Python 兼容性：runner 去掉 `datetime.UTC`（3.11+）后，直接在镜像自带 Python 3.10.10 上运行，未依赖 `python3.12`。
 
+这次历史记录未采集 wheel 与导入文件的关联。复验时可从带迁移改动的独立提交构建和扫描，
+按 [runner 构建产物来源](runner.md#构建产物来源可选)保存关联记录。
+
 证据：
 
 - [`examples/verification/causal-conv1d/result.json`](../examples/verification/causal-conv1d/result.json)、[`mxready.yml`](../examples/verification/causal-conv1d/mxready.yml)、[`commands.json`](../examples/verification/causal-conv1d/commands.json)

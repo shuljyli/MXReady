@@ -13,7 +13,7 @@ def test_rule_catalog_is_versioned_strict_and_unique() -> None:
     catalog = load_rule_catalog(Path("src/mxready/resources/rules/v1"))
 
     # 改规则必须同步升 ruleset_version：digest 会随内容变化，旧报告靠版本号区分口径。
-    assert catalog.version == "6"
+    assert catalog.version == "9"
     # 规则条目的黄金副本在 test_core_rules.py::EXPECTED_RULES，这里不再重复钉数量，
     # 否则每加一条规则都要改两处，两处必然漂移。
     assert catalog.rules
@@ -231,6 +231,61 @@ def test_extra_directory_conflicting_rule_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(MxReadyError) as error:
         load_rule_catalog(base, extra_directory=extra)
 
+    assert error.value.code == "RULESET_INVALID"
+
+
+@pytest.mark.parametrize(
+    "invalid_url",
+    [
+        "http://docs.pytorch.org",
+        "https://docs.pytorch.org:443",
+        "https://docs.pytorch.org:",
+        "https:///docs.pytorch.org",
+        "https://docs.pytorch.org/invalid path",
+    ],
+)
+def test_compatible_alternatives_load_and_reject_insecure_references(
+    tmp_path: Path, invalid_url: str
+) -> None:
+    valid_rule = """
+- id: MXR-TEST-001
+  version: 1
+  title: Compatible alt
+  category: dependency
+  severity: warning
+  file_globs: ["**/*.py"]
+  patterns:
+    - type: dependency
+      name: flash-attn
+  message: Check dependency.
+  recommendation: Review it.
+  references:
+    - title: Primary
+      url: https://example.com/docs
+  compatible_alternatives:
+    - operator: torch.nn.functional.scaled_dot_product_attention
+      summary: Standard PyTorch attention operator.
+      applies_when: Standard attention without custom packing.
+      caveat: Verify numeric parity on target hardware.
+      reference:
+        title: PyTorch SDPA
+        url: "https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html"
+"""
+    _write_catalog(tmp_path, valid_rule)
+    catalog = load_rule_catalog(tmp_path)
+    assert len(catalog.rules[0].compatible_alternatives) == 1
+    assert (
+        catalog.rules[0].compatible_alternatives[0].operator
+        == "torch.nn.functional.scaled_dot_product_attention"
+    )
+
+    insecure_rule = valid_rule.replace(
+        "https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html",
+        invalid_url,
+    )
+    _write_catalog(tmp_path, insecure_rule)
+    with pytest.raises(MxReadyError) as error:
+        load_rule_catalog(tmp_path)
     assert error.value.code == "RULESET_INVALID"
 
 

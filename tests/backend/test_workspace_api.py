@@ -1,6 +1,7 @@
 import json
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from test_scan_api import _make_payload, _persist_completed_report
 
 from mxready.models import MigrationChecklistItem, ScanStatus
@@ -42,6 +43,117 @@ def test_verification_history_keeps_runs_and_redacts_detail(client, report_facto
     assert "private-test-value" not in detail.text
     assert "[REDACTED]" in detail.text
     assert "expires_at" in detail.json()["summary"]
+    assert detail.json()["build_evidence"] is None
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected"),
+    [
+        ("complete", "match"),
+        ("different-install", "mismatch"),
+        ("shadowed-module", "mismatch"),
+        ("different-patch", "mismatch"),
+        ("different-wheel", "mismatch"),
+        ("different-member", "mismatch"),
+        ("missing-local-wheel", "unavailable"),
+        ("missing-module-digest", "unavailable"),
+        ("missing-metadata", "unavailable"),
+        ("missing-probe", "unavailable"),
+        ("wrong-commit", None),
+        ("wrong-command", None),
+        ("injected-status", None),
+        ("failed-command", None),
+    ],
+)
+def test_verification_build_evidence_round_trips_through_history(
+    client, report_factory, scenario, expected
+):
+    report = _persist_completed_report(client, report_factory)
+    commit = report.repository.commit
+    payload = json.loads(
+        _make_payload(
+            scan_id=report.scan_id,
+            repository_commit=commit,
+            finished_at=datetime.now(UTC),
+        )
+    )
+    payload["repository_state"] = {
+        "commit": commit,
+        "dirty": False,
+        "working_directory": "/private/checkout",
+    }
+    payload["commands"] = [
+        {
+            "id": "smoke",
+            "command": ["python", "smoke.py"],
+            "status": "passed",
+            "timeout_seconds": 60,
+            "return_code": 0,
+            "duration_ms": 1,
+        }
+    ]
+    probe = {
+        "origin": "distribution-file",
+        "module_file_sha256": "d" * 64,
+        "installed_wheel_sha256": "c" * 64,
+    }
+    evidence = {
+        "schema_version": "1.0",
+        "upstream_commit": commit,
+        "command_id": "smoke",
+        "module": "widget",
+        "distribution": "widget-example",
+        "wheel_member": "widget/__init__.py",
+        "patch_sha256": "b" * 64,
+        "wheel_sha256": "c" * 64,
+        "observed_patch_sha256": "b" * 64,
+        "observed_wheel_sha256": "c" * 64,
+        "wheel_member_sha256": "d" * 64,
+        "probe": probe,
+    }
+    if scenario == "different-install":
+        probe["installed_wheel_sha256"] = "e" * 64
+    elif scenario == "shadowed-module":
+        probe["origin"] = "different-file"
+    elif scenario == "different-patch":
+        evidence["observed_patch_sha256"] = "e" * 64
+    elif scenario == "different-wheel":
+        evidence["observed_wheel_sha256"] = "e" * 64
+    elif scenario == "different-member":
+        probe["module_file_sha256"] = "e" * 64
+    elif scenario == "missing-local-wheel":
+        evidence["observed_wheel_sha256"] = None
+    elif scenario == "missing-module-digest":
+        probe["module_file_sha256"] = None
+    elif scenario == "missing-metadata":
+        probe["installed_wheel_sha256"] = None
+    elif scenario == "missing-probe":
+        evidence["probe"] = None
+    elif scenario == "wrong-commit":
+        evidence["upstream_commit"] = "e" * 40
+    elif scenario == "wrong-command":
+        evidence["command_id"] = "other"
+    elif scenario == "injected-status":
+        evidence["status"] = "match"
+    elif scenario == "failed-command":
+        payload["commands"][0].update(status="failed", return_code=1)
+        payload["overall_status"] = "failed"
+    payload["build_evidence"] = evidence
+
+    url = f"/api/scans/{report.scan_id}/verification-runs"
+    response = client.post(url, json=payload)
+    if expected is None:
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "VERIFICATION_SCHEMA_INVALID"
+        return
+    assert response.status_code == 200, response.text
+    assert response.json()["static_status"] == report.static_status
+    assert response.json()["verification_status"] == "verified"
+    record = client.get(url).json()["items"][0]
+    detail = client.get(f"{url}/{record['id']}")
+    assert detail.status_code == 200
+    assert detail.json()["build_evidence"] == {"status": expected, "evidence": evidence}
+    assert "/private/checkout" not in detail.text
 
 
 def test_checklist_is_persistent_independent_of_verification(client, report_factory):

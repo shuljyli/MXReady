@@ -179,6 +179,7 @@ def evaluate_rules(
                 message=f"{rule.message}{note}",
                 recommendation=rule.recommendation,
                 references=list(rule.references),
+                compatible_alternatives=list(rule.compatible_alternatives),
             )
         )
 

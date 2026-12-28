@@ -9,6 +9,8 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from mxready_runner.evidence import BuildEvidence
+
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 _VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 _COMMAND_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
@@ -121,9 +123,10 @@ class RunResult:
     finished_at: str
     overall_status: Literal["passed", "failed", "cancelled"]
     repository_state: dict[str, str | bool] | None = None
+    build_evidence: BuildEvidence | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "schema_version": self.schema_version,
             "scan_id": self.scan_id,
             "repository_commit": self.repository_commit,
@@ -136,6 +139,9 @@ class RunResult:
             "overall_status": self.overall_status,
             "repository_state": self.repository_state,
         }
+        if self.build_evidence is not None:
+            data["build_evidence"] = self.build_evidence
+        return data
 
     def to_json(self, *, indent: int = 2) -> str:
         return json.dumps(

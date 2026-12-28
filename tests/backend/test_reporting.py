@@ -7,6 +7,7 @@ import pytest
 
 from mxready.models import (
     AnalysisWarning,
+    CompatibleAlternative,
     Finding,
     MigrationChecklistItem,
     ScanStatus,
@@ -18,6 +19,7 @@ from mxready.models import (
 from mxready.reporting.badge import COLORS, render_badge
 from mxready.reporting.html import render_html
 from mxready.reporting.markdown import render_markdown
+from mxready.reporting.sarif import render_sarif
 from mxready.reporting.terminal import render_terminal_summary
 
 
@@ -85,7 +87,8 @@ def test_html_report_escapes_untrusted_content_and_unsafe_reference_urls(report_
     assert "&lt;script&gt;" in html_text
     assert "Unsafe &lt;title&gt;" in html_text
     assert '<a href="javascript' not in html_text
-    assert "javascript:alert(1)" in html_text
+    assert "<li>Ref</li>" in html_text
+    assert "javascript:alert(1)" not in html_text
     assert "静态扫描不能替代" in html_text
 
 
@@ -390,3 +393,88 @@ def test_terminal_summary_english_fallback_is_ascii_only(report_factory) -> None
     assert text.splitlines()[0] == "MXReady: blocked | blockers 1, warnings 0, info 0"
     assert "BLOCKER MXR-TOOLCHAIN-001 (setup.py:2)" in text
     assert text.splitlines()[-1] == "Report: r.json / .md / .svg"
+
+
+@pytest.mark.parametrize(
+    "reference_url",
+    ["javascript:alert(1)", "http://example.com/docs", "https://example.com:443/docs"],
+)
+def test_reports_render_and_escape_compatible_alternatives(report_factory, reference_url) -> None:
+    import json
+
+    finding = Finding(
+        rule_id="MXR-DEPENDENCY-001",
+        rule_version=1,
+        severity=Severity.WARNING,
+        category="dependency",
+        title="检测 flash-attn 依赖",
+        relative_path="requirements.txt",
+        line_start=1,
+        line_end=1,
+        evidence="flash-attn>=2.0",
+        message="依赖原生扩展。",
+        recommendation="复核替代路径。",
+        references=[],
+        compatible_alternatives=[
+            CompatibleAlternative(
+                operator="torch.nn.functional.scaled_dot_product_attention",
+                summary="PyTorch 原生注意力算子 <script>alert(1)</script> | table",
+                applies_when="标准注意力路径",
+                caveat="需在目标设备实测数值",
+                reference=SourceReference(
+                    title="Unsafe Ref",
+                    url=reference_url,
+                ),
+            )
+        ],
+    )
+    report = report_factory(findings=[finding], static_status=StaticStatus.WARNINGS)
+
+    markdown = render_markdown(report)
+    html_text = render_html(report)
+    sarif_data = json.loads(render_sarif(report))
+
+    assert "推荐通用兼容算子" in markdown
+    assert "`torch.nn.functional.scaled_dot_product_attention`" in markdown
+    assert "<script>alert(1)</script>" not in markdown
+    assert "\\| table" in markdown
+    assert "（参考：Unsafe Ref）" in markdown
+    assert reference_url not in markdown
+
+    assert "推荐通用兼容算子" in html_text
+    assert "<code>torch.nn.functional.scaled_dot_product_attention</code>" in html_text
+    assert "<script>alert(1)</script>" not in html_text
+    assert "（参考：Unsafe Ref）" in html_text
+    assert reference_url not in html_text
+
+    sarif_alts = sarif_data["runs"][0]["tool"]["driver"]["rules"][0]["properties"][
+        "compatibleAlternatives"
+    ]
+    assert len(sarif_alts) == 1
+    assert sarif_alts[0]["operator"] == "torch.nn.functional.scaled_dot_product_attention"
+
+
+def test_report_reference_links_encode_destinations_without_changing_query(report_factory) -> None:
+    reference = SourceReference(
+        title="Guide [API]",
+        url="https://example.com/指南(v2)?keep=%2F&part=3#examples",
+    )
+    finding = _finding("MXR-TEST-001", Severity.WARNING).model_copy(
+        update={
+            "references": [reference],
+            "compatible_alternatives": [
+                CompatibleAlternative(
+                    operator="op",
+                    summary="Summary",
+                    applies_when="Condition",
+                    caveat="Caveat",
+                    reference=reference,
+                )
+            ],
+        }
+    )
+    report = report_factory(findings=[finding])
+    destination = "https://example.com/%E6%8C%87%E5%8D%97%28v2%29?keep=%2F&amp;part=3#examples"
+
+    assert render_markdown(report).count(f"[Guide \\[API\\]]({destination})") == 2
+    assert render_html(report).count(f'<a href="{destination}">Guide [API]</a>') == 2

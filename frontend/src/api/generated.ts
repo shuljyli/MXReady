@@ -6,6 +6,14 @@ export type AnalysisWarning = {
   message: string;
 };
 
+export type CompatibleAlternative = {
+  operator: string;
+  summary: string;
+  applies_when: string;
+  caveat: string;
+  reference: SourceReference | null;
+};
+
 export type Finding = {
   rule_id: string;
   rule_version: number;
@@ -19,6 +27,7 @@ export type Finding = {
   message: string;
   recommendation: string;
   references: Array<SourceReference>;
+  compatible_alternatives: Array<CompatibleAlternative>;
   count: number;
   occurrences: Array<FindingOccurrence>;
 };
@@ -100,6 +109,7 @@ export type RuleDefinition = {
   message: string;
   recommendation: string;
   references: Array<SourceReference>;
+  compatible_alternatives: Array<CompatibleAlternative>;
   updated: string | null;
   confidence: "documented" | "needs-review";
 };
@@ -186,10 +196,31 @@ export type SourceReference = {
 
 export type StaticStatus = "passed" | "warnings" | "blocked" | "failed";
 
+export type VerificationBuildEvidence = {
+  schema_version: "1.0";
+  upstream_commit: string;
+  command_id: string;
+  module: string;
+  distribution: string;
+  wheel_member: string;
+  patch_sha256: string;
+  wheel_sha256: string;
+  observed_patch_sha256: string | null;
+  observed_wheel_sha256: string | null;
+  wheel_member_sha256: string | null;
+  probe: VerifiedWheelProbe | null;
+};
+
+export type VerificationBuildEvidenceDetail = {
+  status: "match" | "mismatch" | "unavailable";
+  evidence: VerificationBuildEvidence;
+};
+
 export type VerificationDetail = {
   summary: VerificationSummary;
   checks: Array<VerificationOutput>;
   commands: Array<VerificationOutput>;
+  build_evidence: VerificationBuildEvidenceDetail | null;
 };
 
 export type VerificationOutput = {
@@ -224,4 +255,10 @@ export type VerificationSummary = {
   check_count: number;
   command_count: number;
   is_latest: boolean;
+};
+
+export type VerifiedWheelProbe = {
+  origin: "distribution-file" | "different-file" | "unavailable";
+  module_file_sha256: string | null;
+  installed_wheel_sha256: string | null;
 };

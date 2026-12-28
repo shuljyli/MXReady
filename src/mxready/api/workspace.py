@@ -16,6 +16,7 @@ from mxready.models import (
     ScanReport,
     ScanStatus,
     StrictModel,
+    VerificationBuildEvidenceDetail,
     VerificationCheck,
     VerificationCommand,
     VerificationDetail,
@@ -111,10 +112,16 @@ def verification_detail(scan_id: UUID, run_id: int, request: Request) -> Verific
             for item in items
         ]
 
+    evidence = run.build_evidence
     return VerificationDetail(
         summary=_summary(run_id, uploaded, run, latest),
         checks=outputs(run.checks),
         commands=outputs(run.commands),
+        build_evidence=(
+            VerificationBuildEvidenceDetail(status=evidence.comparison_status(), evidence=evidence)
+            if evidence is not None
+            else None
+        ),
     )
 
 

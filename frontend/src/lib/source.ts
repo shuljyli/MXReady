@@ -4,7 +4,7 @@ export function describeSource(report: ScanReport) {
   const source = report.source;
   const labels = {
     "git-commit": ["干净 Git 提交", "报告记录的实际 HEAD；不代表签名、完整仓库或构建来源认证。"],
-    "working-tree": ["工作区快照", "HEAD 不包含未提交修改；扫描对象是当时纳入分析的内容。"],
+    "working-tree": ["工作区快照", "扫描对象是当时可用的工作区文件，内容或范围可能与 HEAD 不同。"],
     "declared-directory": ["显式声明目录", "仓库和提交由调用者声明，Git 来源未核对。"],
   } as const;
   const [initialLabel, explanation] = source ? labels[source.kind]
